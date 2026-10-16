@@ -1,0 +1,15 @@
+[package]
+name = "dockcap-codec"
+version = "0.1.0"
+description = "Platform-independent RustDisplay codecs and diagnostic reconstruction; no capture or USB"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+experimental-prefix-packing = []
+
+[dependencies]
+wide = "0.7"
+thiserror.workspace = true

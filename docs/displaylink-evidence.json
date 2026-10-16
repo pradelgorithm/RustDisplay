@@ -1,0 +1,3203 @@
+{
+  "source": {
+    "installer_name": "DisplayLink Manager Graphics Connectivity17.0-EXE.pkg",
+    "installer_sha256": "9a1186af0931227d8510edf88fe2c5ed6bcd039893b17eff2632b5a7079ba015",
+    "bundle_version": "17.0.24",
+    "executable": "DisplayLinkUserAgent",
+    "executable_sha256": "f678cbfae1b60b2b50c4fe0c6c2019c7fe170a70db0b727d7c6f67d6ddcb970a",
+    "architecture": "arm64",
+    "slice_container_offset": 7602176,
+    "rea_evidence_id": "ev_f4138bb63261830efedc24dc941899be28b70dbb9e41ba4740f66529cd5d3822"
+  },
+  "anchors": {
+    "ella_header_validation": "0x1001fc958",
+    "ella_tlv_parser": "0x1001fcda0",
+    "metadata_query_call": "0x1001fbfe8",
+    "metadata_query_response_lengths": {
+      "va": "0x100460178",
+      "container_file_offset": "0xba0178",
+      "lengths": [
+        4,
+        3,
+        6,
+        16
+      ]
+    },
+    "dl3_packet_logger": "0x1002150b8",
+    "dl3_packet_kind_table": "0x10053ec88",
+    "dl3_map_constructor": "0x100215e70",
+    "dl3_reset_constructor": "0x100210160",
+    "dl3_nop_constructor": "0x1002187bc",
+    "dl3_trans_constructor": "0x100226894",
+    "dl3_transport_sender": "0x10022d598",
+    "raw16_encoder": "0x100296114"
+  },
+  "firmware": [
+    {
+      "name": "ella-dock-release.spkg",
+      "sha256": "a30d406eb0646fb8645da2b8566dce4772c1e558f75115b8f5499ec0b7fc1896",
+      "bytes": 623104,
+      "tlv_offset": 24512,
+      "tlv_bytes": 348,
+      "tags": [
+        {
+          "offset": 24512,
+          "tag": "0x4452",
+          "tag_bytes_ascii": "RD",
+          "length": 8,
+          "value_hex": "456c6c61446f636b",
+          "ascii": "EllaDock"
+        },
+        {
+          "offset": 24538,
+          "tag": "0x4552",
+          "tag_bytes_ascii": "RE",
+          "length": 9,
+          "value_hex": "316431373031316400",
+          "ascii": "1d17011d"
+        },
+        {
+          "offset": 24552,
+          "tag": "0x4c52",
+          "tag_bytes_ascii": "RL",
+          "length": 1,
+          "value_hex": "02"
+        },
+        {
+          "offset": 24558,
+          "tag": "0x4556",
+          "tag_bytes_ascii": "VE",
+          "length": 3,
+          "value_hex": "0c0325"
+        },
+        {
+          "offset": 24566,
+          "tag": "0x4144",
+          "tag_bytes_ascii": "DA",
+          "length": 11,
+          "value_hex": "323032362d30382d323000",
+          "ascii": "2026-08-20"
+        },
+        {
+          "offset": 24582,
+          "tag": "0x4954",
+          "tag_bytes_ascii": "TI",
+          "length": 9,
+          "value_hex": "31333a30323a343400",
+          "ascii": "13:02:44"
+        }
+      ]
+    },
+    {
+      "name": "firefly-monitor-release.spkg",
+      "sha256": "e6fd9f4fdf850262e58f6ea005ceb0d94a96be991b4d12d165250fa49c8934f0",
+      "bytes": 365424,
+      "tlv_offset": 11312,
+      "tlv_bytes": 286,
+      "tags": [
+        {
+          "offset": 11312,
+          "tag": "0x4452",
+          "tag_bytes_ascii": "RD",
+          "length": 8,
+          "value_hex": "46666c794d6f6e69",
+          "ascii": "FflyMoni"
+        },
+        {
+          "offset": 11338,
+          "tag": "0x4552",
+          "tag_bytes_ascii": "RE",
+          "length": 9,
+          "value_hex": "316431373031316400",
+          "ascii": "1d17011d"
+        },
+        {
+          "offset": 11352,
+          "tag": "0x4c52",
+          "tag_bytes_ascii": "RL",
+          "length": 1,
+          "value_hex": "02"
+        },
+        {
+          "offset": 11358,
+          "tag": "0x4556",
+          "tag_bytes_ascii": "VE",
+          "length": 3,
+          "value_hex": "0c0325"
+        },
+        {
+          "offset": 11366,
+          "tag": "0x4144",
+          "tag_bytes_ascii": "DA",
+          "length": 11,
+          "value_hex": "323032362d30382d323000",
+          "ascii": "2026-08-20"
+        },
+        {
+          "offset": 11382,
+          "tag": "0x4954",
+          "tag_bytes_ascii": "TI",
+          "length": 9,
+          "value_hex": "31333a30373a353500",
+          "ascii": "13:07:55"
+        }
+      ]
+    },
+    {
+      "name": "navarro-dock-release.spkg",
+      "sha256": "77080efa138cfcbd11102691fb1538c5fc44825d16961c26e202bd6b19b82aa6",
+      "bytes": 1808288,
+      "tlv_offset": 12,
+      "tlv_bytes": 888,
+      "tags": [
+        {
+          "offset": 54,
+          "tag": "0x4452",
+          "tag_bytes_ascii": "RD",
+          "length": 8,
+          "value_hex": "4e617661446f636b",
+          "ascii": "NavaDock"
+        },
+        {
+          "offset": 80,
+          "tag": "0x4552",
+          "tag_bytes_ascii": "RE",
+          "length": 9,
+          "value_hex": "333734343264393500",
+          "ascii": "37442d95"
+        },
+        {
+          "offset": 94,
+          "tag": "0x4c52",
+          "tag_bytes_ascii": "RL",
+          "length": 1,
+          "value_hex": "02"
+        },
+        {
+          "offset": 100,
+          "tag": "0x4556",
+          "tag_bytes_ascii": "VE",
+          "length": 3,
+          "value_hex": "0c0326"
+        },
+        {
+          "offset": 108,
+          "tag": "0x4144",
+          "tag_bytes_ascii": "DA",
+          "length": 11,
+          "value_hex": "323032362d30382d333100",
+          "ascii": "2026-08-31"
+        },
+        {
+          "offset": 124,
+          "tag": "0x4954",
+          "tag_bytes_ascii": "TI",
+          "length": 9,
+          "value_hex": "30393a35333a323900",
+          "ascii": "09:53:29"
+        }
+      ]
+    },
+    {
+      "name": "ridge-dock-release.spkg",
+      "sha256": "118a71a1753fa2ffd745d0686c15fb0650554ba4670b0a2ca7e70a9ae83d3e0d",
+      "bytes": 900208,
+      "tlv_offset": 12464,
+      "tlv_bytes": 572,
+      "tags": [
+        {
+          "offset": 12464,
+          "tag": "0x4452",
+          "tag_bytes_ascii": "RD",
+          "length": 8,
+          "value_hex": "5269646765446f63",
+          "ascii": "RidgeDoc"
+        },
+        {
+          "offset": 12490,
+          "tag": "0x4552",
+          "tag_bytes_ascii": "RE",
+          "length": 9,
+          "value_hex": "316431373031316400",
+          "ascii": "1d17011d"
+        },
+        {
+          "offset": 12504,
+          "tag": "0x4c52",
+          "tag_bytes_ascii": "RL",
+          "length": 1,
+          "value_hex": "02"
+        },
+        {
+          "offset": 12510,
+          "tag": "0x4556",
+          "tag_bytes_ascii": "VE",
+          "length": 3,
+          "value_hex": "0c0325"
+        },
+        {
+          "offset": 12518,
+          "tag": "0x4144",
+          "tag_bytes_ascii": "DA",
+          "length": 11,
+          "value_hex": "323032362d30382d323000",
+          "ascii": "2026-08-20"
+        },
+        {
+          "offset": 12534,
+          "tag": "0x4954",
+          "tag_bytes_ascii": "TI",
+          "length": 9,
+          "value_hex": "31333a31343a353600",
+          "ascii": "13:14:56"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "kind": "static reconstruction, offline artifact parsing and selected live USB IN queries",
+    "usb_protocol_runtime": "plaintext startup and H/L/V proofs and encrypted hello verified; monitor/video initialization incomplete",
+    "firmware_payload_execution": "not performed",
+    "independent_display_output": "not implemented",
+    "metadata_usb_runtime": {
+      "device": "Dell Universal Hybrid Video Dock",
+      "vid": "17e9",
+      "pid": "6013",
+      "interface": 1,
+      "fe_response_hex": "10400c03250a0c6d5269646765446f63",
+      "fb_response_hex": "04400000",
+      "fc_response_hex": "",
+      "fd_response_hex": "",
+      "fc_fd_outcome": "short response errors, not support evidence"
+    },
+    "transport_usb_runtime": {
+      "family": {
+        "setup_hex": "c006000000000400",
+        "outcome": "endpoint STALL"
+      },
+      "descriptor22": {
+        "setup_hex": "c122010000001c00",
+        "response_hex": "00000000000000000000000000000000000000000000000000000000",
+        "outcome": "no optional network endpoint; flags zero"
+      },
+      "video_interface_descriptors": {
+        "active_configuration": 1,
+        "interface": 0,
+        "alternate0": {
+          "class_subclass_protocol": "ff/00/03",
+          "bulk_endpoints_hex": [
+            "02",
+            "84",
+            "08",
+            "0a",
+            "0b",
+            "0c"
+          ],
+          "max_packet_size": 1024
+        },
+        "alternate1": {
+          "class_subclass_protocol": "ff/00/04",
+          "bulk_endpoints_hex": [
+            "08"
+          ],
+          "max_packet_size": 1024
+        },
+        "active_alternate": "not queried",
+        "endpoint_roles": "unresolved"
+      }
+    },
+    "live_control_session": {
+      "vid": "17e9",
+      "pid": "6013",
+      "platform": "RidgeDoc",
+      "plaintext_out_endpoint": "02",
+      "plaintext_out_lengths": [
+        16,
+        32,
+        80
+      ],
+      "plaintext_in_endpoint": "84",
+      "plaintext_response_hex": "000023000400000025000000000000001500900000000000000000000000000000000000000000",
+      "authentication_verifiers": [
+        "H prime",
+        "L prime",
+        "V prime"
+      ],
+      "certificate_authority_trust": "not implemented; proof of peer key possession only",
+      "encrypted_hello_reply": {
+        "cmac": "verified",
+        "word0": "004c",
+        "subtype": "0000",
+        "echo_counter": 9
+      },
+      "next_inner_counter": 10,
+      "next_cipher_block_counter": 2,
+      "video_transfers": "none",
+      "logs": {
+        "rust-plaintext-handshake.log": "8684f9c07ffe363cb576b388de675e82d44de624ad3d07408173dda9b7722862",
+        "rust-authentication.log": "5afe9c0faaa246e9341f0614cd7db6f116630f2644ba2b04e5c9d8698a3ae337",
+        "rust-control-hello-3.log": "8633128758c1f2918c82ae82e988d8988a15292a3bebb7bf2a59c1835b588b8c",
+        "rust-control-current.log": "d1faef528ef35d040015966cd5a6407183c800d023eaf0f56337d159793045ad"
+      }
+    },
+    "rust_checks": {
+      "workspace_tests": "84 unit and 15 scenario passed; 2 live capture tests ignored",
+      "latest_protocol_tests": "25 passed after final authentication receive-bound and dependency feature changes",
+      "clippy": "workspace all targets with -D warnings passed",
+      "format": "cargo fmt --all -- --check passed"
+    }
+  },
+  "derived_arm64": {
+    "operation": "extract Mach-O universal arm64 slice",
+    "source": "/Users/lucaspradel/Downloads/displaylink-protocol-analysis/extracted/DisplayLinkManagerApp.pkg/Payload/DisplayLink Manager.app/Contents/MacOS/DisplayLinkUserAgent",
+    "source_sha256": "f678cbfae1b60b2b50c4fe0c6c2019c7fe170a70db0b727d7c6f67d6ddcb970a",
+    "container_file_offset": 7602176,
+    "size": 7086720,
+    "output": "/Users/lucaspradel/Downloads/displaylink-protocol-analysis/DisplayLinkUserAgent-arm64",
+    "output_sha256": "67da2844993685d87eef41f959a9398df50df44331d2b76bc8666304ea08eaeb"
+  },
+  "native_evidence": {
+    "native-trans-builder": {
+      "evidence_id": "ev_0cf41c64250784b84df3dbbd57fd24b4249a1a40526d96eeb0d1ec500fe79010",
+      "operation": "analyze_function",
+      "parameters": {
+        "procedure": "0x100226894"
+      },
+      "provider": {
+        "id": "ghidra",
+        "name": "Ghidra",
+        "version": "12.1.4"
+      },
+      "limitations": [
+        "The session serves operations only after Ghidra reports default auto-analysis complete; incomplete analysis does not expose partial results.",
+        "The imported Program and temporary project are ephemeral and deleted on close. Annotation operations edit session database metadata; original executable bytes are never written.",
+        "Cancelling an active Ghidra request terminates its ephemeral database and discards session annotations. The selected target remains open; the next provider query imports the original artifact again.",
+        "Default-space addresses use lowercase 0x-prefixed hexadecimal; other address spaces use <percent-encoded-space>:0x<hex>.",
+        "References cover the complete Ghidra function-body AddressSet and exact entry. Dossier incoming edges omit sources owned by that function; procedure_references also retains those internal edges.",
+        "The dossier combines Ghidra FunctionManager, Listing, ReferenceManager, BasicBlockModel, and decompiler observations; provider-specific pseudocode and assembly are not cross-provider text invariants.",
+        "Resolved reference metadata identifies computed, indirect, external, call, jump, and data edges; unresolved targetless flows remain unknown, and function classifications distinguish thunks and externals.",
+        "Synthetic Ghidra entry-point references without actionable memory sources are omitted.",
+        "The Java bridge serializes one function request per Program and lets each decompilation run until it completes or the caller cancels.",
+        "Ghidra Listing reports a terminal call at 0x100226978 to 0x100451a68 ___cxa_throw (external=false, thunk=true, hasNoReturn=true); fallthrough is excluded by Ghidra's flow model. This records Ghidra's FunctionManager flag, not an independent verification that the callee cannot return.",
+        "macOS sessions require a matching executable Ghidra native decompiler; REA checks for it but does not build native components or change Gatekeeper quarantine state."
+      ]
+    },
+    "native-codec-selector": {
+      "evidence_id": "ev_5355a4bc28329f48662176d576e4300f92c78a36477e5c1fd9af6ca336b07623",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x10029dfc4"
+      },
+      "provider": {
+        "id": "ghidra",
+        "name": "Ghidra",
+        "version": "12.1.4"
+      },
+      "limitations": [
+        "The session serves operations only after Ghidra reports default auto-analysis complete; incomplete analysis does not expose partial results.",
+        "The imported Program and temporary project are ephemeral and deleted on close. Annotation operations edit session database metadata; original executable bytes are never written.",
+        "Cancelling an active Ghidra request terminates its ephemeral database and discards session annotations. The selected target remains open; the next provider query imports the original artifact again.",
+        "Default-space addresses use lowercase 0x-prefixed hexadecimal; other address spaces use <percent-encoded-space>:0x<hex>.",
+        "Pseudocode is Ghidra decompiler output, not original source and not text-equivalent to Hopper output.",
+        "External functions and functions without an analyzable body return null; other decompiler failures remain explicit.",
+        "Ghidra Listing reports a terminal call at 0x10029e5c0 to 0x100451a68 ___cxa_throw (external=false, thunk=true, hasNoReturn=true); fallthrough is excluded by Ghidra's flow model. This records Ghidra's FunctionManager flag, not an independent verification that the callee cannot return.",
+        "Ghidra Listing reports a terminal call at 0x10029e5fc to 0x100451a68 ___cxa_throw (external=false, thunk=true, hasNoReturn=true); fallthrough is excluded by Ghidra's flow model. This records Ghidra's FunctionManager flag, not an independent verification that the callee cannot return.",
+        "Ghidra Listing reports a terminal call at 0x10029e63c to 0x100451a68 ___cxa_throw (external=false, thunk=true, hasNoReturn=true); fallthrough is excluded by Ghidra's flow model. This records Ghidra's FunctionManager flag, not an independent verification that the callee cannot return.",
+        "macOS sessions require a matching executable Ghidra native decompiler; REA checks for it but does not build native components or change Gatekeeper quarantine state."
+      ]
+    },
+    "native-compressed-encoder": {
+      "evidence_id": "ev_06309a5ac355f4e43a0b3ef7123f51d6cdda71a1d0f5148ee98d8e30f33d45a1",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x10026285c"
+      },
+      "provider": {
+        "id": "ghidra",
+        "name": "Ghidra",
+        "version": "12.1.4"
+      },
+      "limitations": [
+        "The session serves operations only after Ghidra reports default auto-analysis complete; incomplete analysis does not expose partial results.",
+        "The imported Program and temporary project are ephemeral and deleted on close. Annotation operations edit session database metadata; original executable bytes are never written.",
+        "Cancelling an active Ghidra request terminates its ephemeral database and discards session annotations. The selected target remains open; the next provider query imports the original artifact again.",
+        "Default-space addresses use lowercase 0x-prefixed hexadecimal; other address spaces use <percent-encoded-space>:0x<hex>.",
+        "Pseudocode is Ghidra decompiler output, not original source and not text-equivalent to Hopper output.",
+        "External functions and functions without an analyzable body return null; other decompiler failures remain explicit.",
+        "macOS sessions require a matching executable Ghidra native decompiler; REA checks for it but does not build native components or change Gatekeeper quarantine state."
+      ]
+    },
+    "native-firmware-descriptor-decoder": {
+      "evidence_id": "ev_0f0a1cd33e94a1a0a4080f6bb00e055856fe5af59e19b3fd2f91ec1c557c8f00",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x1001f7b04"
+      },
+      "provider": {
+        "id": "ghidra",
+        "name": "Ghidra",
+        "version": "12.1.4"
+      },
+      "limitations": [
+        "The session serves operations only after Ghidra reports default auto-analysis complete; incomplete analysis does not expose partial results.",
+        "The imported Program and temporary project are ephemeral and deleted on close. Annotation operations edit session database metadata; original executable bytes are never written.",
+        "Cancelling an active Ghidra request terminates its ephemeral database and discards session annotations. The selected target remains open; the next provider query imports the original artifact again.",
+        "Default-space addresses use lowercase 0x-prefixed hexadecimal; other address spaces use <percent-encoded-space>:0x<hex>.",
+        "Pseudocode is Ghidra decompiler output, not original source and not text-equivalent to Hopper output.",
+        "External functions and functions without an analyzable body return null; other decompiler failures remain explicit.",
+        "Ghidra Listing reports a terminal call at 0x1001f7e8c to 0x100451a98 ___stack_chk_fail (external=false, thunk=true, hasNoReturn=true); fallthrough is excluded by Ghidra's flow model. This records Ghidra's FunctionManager flag, not an independent verification that the callee cannot return.",
+        "Ghidra Listing reports a terminal call at 0x1001f7e90 to 0x1000b560c FUN_1000b560c (external=false, thunk=false, hasNoReturn=true); fallthrough is excluded by Ghidra's flow model. This records Ghidra's FunctionManager flag, not an independent verification that the callee cannot return.",
+        "Ghidra Listing reports a terminal call at 0x1001f7e98 to 0x1000b560c FUN_1000b560c (external=false, thunk=false, hasNoReturn=true); fallthrough is excluded by Ghidra's flow model. This records Ghidra's FunctionManager flag, not an independent verification that the callee cannot return.",
+        "Ghidra Listing reports a terminal call at 0x1001f7ea0 to 0x1000b560c FUN_1000b560c (external=false, thunk=false, hasNoReturn=true); fallthrough is excluded by Ghidra's flow model. This records Ghidra's FunctionManager flag, not an independent verification that the callee cannot return.",
+        "macOS sessions require a matching executable Ghidra native decompiler; REA checks for it but does not build native components or change Gatekeeper quarantine state."
+      ]
+    },
+    "native-packet-sender": {
+      "evidence_id": "ev_1ada2768c0ba03076a98a08c067278528e9c9ac5c6156ecb22e451bebdf0e6c1",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x10022d598"
+      },
+      "provider": {
+        "id": "ghidra",
+        "name": "Ghidra",
+        "version": "12.1.4"
+      },
+      "limitations": [
+        "The session serves operations only after Ghidra reports default auto-analysis complete; incomplete analysis does not expose partial results.",
+        "The imported Program and temporary project are ephemeral and deleted on close. Annotation operations edit session database metadata; original executable bytes are never written.",
+        "Cancelling an active Ghidra request terminates its ephemeral database and discards session annotations. The selected target remains open; the next provider query imports the original artifact again.",
+        "Default-space addresses use lowercase 0x-prefixed hexadecimal; other address spaces use <percent-encoded-space>:0x<hex>.",
+        "Pseudocode is Ghidra decompiler output, not original source and not text-equivalent to Hopper output.",
+        "External functions and functions without an analyzable body return null; other decompiler failures remain explicit.",
+        "Ghidra Listing reports a terminal call at 0x10022edc0 to 0x100451a98 ___stack_chk_fail (external=false, thunk=true, hasNoReturn=true); fallthrough is excluded by Ghidra's flow model. This records Ghidra's FunctionManager flag, not an independent verification that the callee cannot return.",
+        "Ghidra Listing reports a terminal call at 0x10022edc4 to 0x1000abb68 FUN_1000abb68 (external=false, thunk=false, hasNoReturn=true); fallthrough is excluded by Ghidra's flow model. This records Ghidra's FunctionManager flag, not an independent verification that the callee cannot return.",
+        "Ghidra Listing reports a terminal call at 0x10022edec to 0x100451a68 ___cxa_throw (external=false, thunk=true, hasNoReturn=true); fallthrough is excluded by Ghidra's flow model. This records Ghidra's FunctionManager flag, not an independent verification that the callee cannot return.",
+        "Ghidra Listing reports a terminal call at 0x10022ee1c to 0x100451a68 ___cxa_throw (external=false, thunk=true, hasNoReturn=true); fallthrough is excluded by Ghidra's flow model. This records Ghidra's FunctionManager flag, not an independent verification that the callee cannot return.",
+        "macOS sessions require a matching executable Ghidra native decompiler; REA checks for it but does not build native components or change Gatekeeper quarantine state."
+      ]
+    },
+    "native-raw16-encoder": {
+      "evidence_id": "ev_225a7eaac854443390e4fc11723edae46842d83455babd9f14e28183a303435f",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x100296114"
+      },
+      "provider": {
+        "id": "ghidra",
+        "name": "Ghidra",
+        "version": "12.1.4"
+      },
+      "limitations": [
+        "The session serves operations only after Ghidra reports default auto-analysis complete; incomplete analysis does not expose partial results.",
+        "The imported Program and temporary project are ephemeral and deleted on close. Annotation operations edit session database metadata; original executable bytes are never written.",
+        "Cancelling an active Ghidra request terminates its ephemeral database and discards session annotations. The selected target remains open; the next provider query imports the original artifact again.",
+        "Default-space addresses use lowercase 0x-prefixed hexadecimal; other address spaces use <percent-encoded-space>:0x<hex>.",
+        "Pseudocode is Ghidra decompiler output, not original source and not text-equivalent to Hopper output.",
+        "External functions and functions without an analyzable body return null; other decompiler failures remain explicit.",
+        "macOS sessions require a matching executable Ghidra native decompiler; REA checks for it but does not build native components or change Gatekeeper quarantine state."
+      ]
+    },
+    "native-dl3-descriptor-consumer": {
+      "evidence_id": "ev_429c5832257891557d1bccada3e8d28d0c30e8dd20cb36f8b37ff8dfe48e177a",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x10023033c"
+      },
+      "provider": {
+        "id": "ghidra",
+        "name": "Ghidra",
+        "version": "12.1.4"
+      },
+      "limitations": [
+        "The session serves operations only after Ghidra reports default auto-analysis complete; incomplete analysis does not expose partial results.",
+        "The imported Program and temporary project are ephemeral and deleted on close. Annotation operations edit session database metadata; original executable bytes are never written.",
+        "Cancelling an active Ghidra request terminates its ephemeral database and discards session annotations. The selected target remains open; the next provider query imports the original artifact again.",
+        "Default-space addresses use lowercase 0x-prefixed hexadecimal; other address spaces use <percent-encoded-space>:0x<hex>.",
+        "Pseudocode is Ghidra decompiler output, not original source and not text-equivalent to Hopper output.",
+        "External functions and functions without an analyzable body return null; other decompiler failures remain explicit.",
+        "Ghidra Listing reports a terminal call at 0x1002307a0 to 0x1000abb68 FUN_1000abb68 (external=false, thunk=false, hasNoReturn=true); fallthrough is excluded by Ghidra's flow model. This records Ghidra's FunctionManager flag, not an independent verification that the callee cannot return.",
+        "macOS sessions require a matching executable Ghidra native decompiler; REA checks for it but does not build native components or change Gatekeeper quarantine state."
+      ]
+    },
+    "native-dl3-control-22": {
+      "evidence_id": "ev_0130f8fd998a401681d21fa7e1200d454e94e0103acfcbaeca075cfde1fec97f",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x100230284"
+      },
+      "provider": {
+        "id": "ghidra",
+        "name": "Ghidra",
+        "version": "12.1.4"
+      },
+      "limitations": [
+        "The session serves operations only after Ghidra reports default auto-analysis complete; incomplete analysis does not expose partial results.",
+        "The imported Program and temporary project are ephemeral and deleted on close. Annotation operations edit session database metadata; original executable bytes are never written.",
+        "Cancelling an active Ghidra request terminates its ephemeral database and discards session annotations. The selected target remains open; the next provider query imports the original artifact again.",
+        "Default-space addresses use lowercase 0x-prefixed hexadecimal; other address spaces use <percent-encoded-space>:0x<hex>.",
+        "Pseudocode is Ghidra decompiler output, not original source and not text-equivalent to Hopper output.",
+        "External functions and functions without an analyzable body return null; other decompiler failures remain explicit.",
+        "Ghidra Listing reports a terminal call at 0x100230338 to 0x100451a98 ___stack_chk_fail (external=false, thunk=true, hasNoReturn=true); fallthrough is excluded by Ghidra's flow model. This records Ghidra's FunctionManager flag, not an independent verification that the callee cannot return.",
+        "macOS sessions require a matching executable Ghidra native decompiler; REA checks for it but does not build native components or change Gatekeeper quarantine state."
+      ]
+    },
+    "native-protocol3-selector": {
+      "evidence_id": "ev_bf6dfe6da5d2292757b1a717436e0f48a7f246d5d1b70a29f130902e01a71a10",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x1002a28f0"
+      },
+      "provider": {
+        "id": "ghidra",
+        "name": "Ghidra",
+        "version": "12.1.4"
+      },
+      "limitations": [
+        "The session serves operations only after Ghidra reports default auto-analysis complete; incomplete analysis does not expose partial results.",
+        "The imported Program and temporary project are ephemeral and deleted on close. Annotation operations edit session database metadata; original executable bytes are never written.",
+        "Cancelling an active Ghidra request terminates its ephemeral database and discards session annotations. The selected target remains open; the next provider query imports the original artifact again.",
+        "Default-space addresses use lowercase 0x-prefixed hexadecimal; other address spaces use <percent-encoded-space>:0x<hex>.",
+        "Pseudocode is Ghidra decompiler output, not original source and not text-equivalent to Hopper output.",
+        "External functions and functions without an analyzable body return null; other decompiler failures remain explicit.",
+        "macOS sessions require a matching executable Ghidra native decompiler; REA checks for it but does not build native components or change Gatekeeper quarantine state."
+      ]
+    },
+    "native-protocol3-connection-open": {
+      "evidence_id": "ev_a1c573105adf5ba353c7044edc430766f40c9e953fa82f99760b555f6e4089e5",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x1003b8c28"
+      },
+      "provider": {
+        "id": "ghidra",
+        "name": "Ghidra",
+        "version": "12.1.4"
+      },
+      "limitations": [
+        "The session serves operations only after Ghidra reports default auto-analysis complete; incomplete analysis does not expose partial results.",
+        "The imported Program and temporary project are ephemeral and deleted on close. Annotation operations edit session database metadata; original executable bytes are never written.",
+        "Cancelling an active Ghidra request terminates its ephemeral database and discards session annotations. The selected target remains open; the next provider query imports the original artifact again.",
+        "Default-space addresses use lowercase 0x-prefixed hexadecimal; other address spaces use <percent-encoded-space>:0x<hex>.",
+        "Pseudocode is Ghidra decompiler output, not original source and not text-equivalent to Hopper output.",
+        "External functions and functions without an analyzable body return null; other decompiler failures remain explicit.",
+        "Ghidra Listing reports a terminal call at 0x1003b93bc to 0x100451a98 ___stack_chk_fail (external=false, thunk=true, hasNoReturn=true); fallthrough is excluded by Ghidra's flow model. This records Ghidra's FunctionManager flag, not an independent verification that the callee cannot return.",
+        "macOS sessions require a matching executable Ghidra native decompiler; REA checks for it but does not build native components or change Gatekeeper quarantine state."
+      ]
+    },
+    "native-usb-pool-open": {
+      "evidence_id": "ev_eeade43681f5d9b1f65dd1196afb5514113ff92388bdf431b6452c0ed58494da",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x1003b4db4"
+      },
+      "provider": {
+        "id": "ghidra",
+        "name": "Ghidra",
+        "version": "12.1.4"
+      },
+      "limitations": [
+        "The session serves operations only after Ghidra reports default auto-analysis complete; incomplete analysis does not expose partial results.",
+        "The imported Program and temporary project are ephemeral and deleted on close. Annotation operations edit session database metadata; original executable bytes are never written.",
+        "Cancelling an active Ghidra request terminates its ephemeral database and discards session annotations. The selected target remains open; the next provider query imports the original artifact again.",
+        "Default-space addresses use lowercase 0x-prefixed hexadecimal; other address spaces use <percent-encoded-space>:0x<hex>.",
+        "Pseudocode is Ghidra decompiler output, not original source and not text-equivalent to Hopper output.",
+        "External functions and functions without an analyzable body return null; other decompiler failures remain explicit.",
+        "Ghidra Listing reports a terminal call at 0x1003b5ad8 to 0x1000b560c FUN_1000b560c (external=false, thunk=false, hasNoReturn=true); fallthrough is excluded by Ghidra's flow model. This records Ghidra's FunctionManager flag, not an independent verification that the callee cannot return.",
+        "Ghidra Listing reports a terminal call at 0x1003b5ae0 to 0x100096820 FUN_100096820 (external=false, thunk=false, hasNoReturn=true); fallthrough is excluded by Ghidra's flow model. This records Ghidra's FunctionManager flag, not an independent verification that the callee cannot return.",
+        "Ghidra Listing reports a terminal call at 0x1003b5ae8 to 0x10007b538 FUN_10007b538 (external=false, thunk=false, hasNoReturn=true); fallthrough is excluded by Ghidra's flow model. This records Ghidra's FunctionManager flag, not an independent verification that the callee cannot return.",
+        "Ghidra Listing reports a terminal call at 0x1003b5af0 to 0x100451a98 ___stack_chk_fail (external=false, thunk=true, hasNoReturn=true); fallthrough is excluded by Ghidra's flow model. This records Ghidra's FunctionManager flag, not an independent verification that the callee cannot return.",
+        "macOS sessions require a matching executable Ghidra native decompiler; REA checks for it but does not build native components or change Gatekeeper quarantine state."
+      ]
+    },
+    "native-dl3-transport-selector": {
+      "evidence_id": "ev_b168aabe17f2a7c5748ddd5b06b428da2f6acf3788d5f1022689b5b86dd7bb61",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x10022f5b0"
+      },
+      "provider": {
+        "id": "ghidra",
+        "name": "Ghidra",
+        "version": "12.1.4"
+      },
+      "limitations": [
+        "The session serves operations only after Ghidra reports default auto-analysis complete; incomplete analysis does not expose partial results.",
+        "The imported Program and temporary project are ephemeral and deleted on close. Annotation operations edit session database metadata; original executable bytes are never written.",
+        "Cancelling an active Ghidra request terminates its ephemeral database and discards session annotations. The selected target remains open; the next provider query imports the original artifact again.",
+        "Default-space addresses use lowercase 0x-prefixed hexadecimal; other address spaces use <percent-encoded-space>:0x<hex>.",
+        "Pseudocode is Ghidra decompiler output, not original source and not text-equivalent to Hopper output.",
+        "External functions and functions without an analyzable body return null; other decompiler failures remain explicit.",
+        "Ghidra Listing reports a terminal call at 0x10022fc8c to 0x100451a98 ___stack_chk_fail (external=false, thunk=true, hasNoReturn=true); fallthrough is excluded by Ghidra's flow model. This records Ghidra's FunctionManager flag, not an independent verification that the callee cannot return.",
+        "macOS sessions require a matching executable Ghidra native decompiler; REA checks for it but does not build native components or change Gatekeeper quarantine state."
+      ]
+    },
+    "native-dl3-usb-stream-mapA": {
+      "evidence_id": "ev_b7bddacf75d8b146cbd6cae342dee33baa18190ed0aafd92186461de52a6e1ab",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x100213ca8"
+      },
+      "provider": {
+        "id": "ghidra",
+        "name": "Ghidra",
+        "version": "12.1.4"
+      },
+      "limitations": [
+        "The session serves operations only after Ghidra reports default auto-analysis complete; incomplete analysis does not expose partial results.",
+        "The imported Program and temporary project are ephemeral and deleted on close. Annotation operations edit session database metadata; original executable bytes are never written.",
+        "Cancelling an active Ghidra request terminates its ephemeral database and discards session annotations. The selected target remains open; the next provider query imports the original artifact again.",
+        "Default-space addresses use lowercase 0x-prefixed hexadecimal; other address spaces use <percent-encoded-space>:0x<hex>.",
+        "Pseudocode is Ghidra decompiler output, not original source and not text-equivalent to Hopper output.",
+        "External functions and functions without an analyzable body return null; other decompiler failures remain explicit.",
+        "Ghidra Listing reports a terminal call at 0x100213ce4 to 0x100451a68 ___cxa_throw (external=false, thunk=true, hasNoReturn=true); fallthrough is excluded by Ghidra's flow model. This records Ghidra's FunctionManager flag, not an independent verification that the callee cannot return.",
+        "macOS sessions require a matching executable Ghidra native decompiler; REA checks for it but does not build native components or change Gatekeeper quarantine state."
+      ]
+    },
+    "native-usb-stream-out-mapA": {
+      "evidence_id": "ev_2c40c3966f233f45f461f4a8e70218c1085fdfb7368b19acef825d83d06ca772",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x100213d10"
+      },
+      "provider": {
+        "id": "ghidra",
+        "name": "Ghidra",
+        "version": "12.1.4"
+      },
+      "limitations": [
+        "The session serves operations only after Ghidra reports default auto-analysis complete; incomplete analysis does not expose partial results.",
+        "The imported Program and temporary project are ephemeral and deleted on close. Annotation operations edit session database metadata; original executable bytes are never written.",
+        "Cancelling an active Ghidra request terminates its ephemeral database and discards session annotations. The selected target remains open; the next provider query imports the original artifact again.",
+        "Default-space addresses use lowercase 0x-prefixed hexadecimal; other address spaces use <percent-encoded-space>:0x<hex>.",
+        "Pseudocode is Ghidra decompiler output, not original source and not text-equivalent to Hopper output.",
+        "External functions and functions without an analyzable body return null; other decompiler failures remain explicit.",
+        "Ghidra Listing reports a terminal call at 0x100213d60 to 0x100451a68 ___cxa_throw (external=false, thunk=true, hasNoReturn=true); fallthrough is excluded by Ghidra's flow model. This records Ghidra's FunctionManager flag, not an independent verification that the callee cannot return.",
+        "macOS sessions require a matching executable Ghidra native decompiler; REA checks for it but does not build native components or change Gatekeeper quarantine state."
+      ]
+    },
+    "native-dl3-usb-stream-mapB": {
+      "evidence_id": "ev_964f5e29e32a60455803d29868c33a1a472f312117e9f4f99fb649dd29356df7",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x100213fa4"
+      },
+      "provider": {
+        "id": "ghidra",
+        "name": "Ghidra",
+        "version": "12.1.4"
+      },
+      "limitations": [
+        "The session serves operations only after Ghidra reports default auto-analysis complete; incomplete analysis does not expose partial results.",
+        "The imported Program and temporary project are ephemeral and deleted on close. Annotation operations edit session database metadata; original executable bytes are never written.",
+        "Cancelling an active Ghidra request terminates its ephemeral database and discards session annotations. The selected target remains open; the next provider query imports the original artifact again.",
+        "Default-space addresses use lowercase 0x-prefixed hexadecimal; other address spaces use <percent-encoded-space>:0x<hex>.",
+        "Pseudocode is Ghidra decompiler output, not original source and not text-equivalent to Hopper output.",
+        "External functions and functions without an analyzable body return null; other decompiler failures remain explicit.",
+        "Ghidra Listing reports a terminal call at 0x100213fe0 to 0x100451a68 ___cxa_throw (external=false, thunk=true, hasNoReturn=true); fallthrough is excluded by Ghidra's flow model. This records Ghidra's FunctionManager flag, not an independent verification that the callee cannot return.",
+        "macOS sessions require a matching executable Ghidra native decompiler; REA checks for it but does not build native components or change Gatekeeper quarantine state."
+      ]
+    },
+    "native-usb-stream-out-mapC": {
+      "evidence_id": "ev_d291f5ce6edd6be1bc678a6e25876f67b6cebdc50a113e0c7573bc18ab058c09",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x100213ff8"
+      },
+      "provider": {
+        "id": "ghidra",
+        "name": "Ghidra",
+        "version": "12.1.4"
+      },
+      "limitations": [
+        "The session serves operations only after Ghidra reports default auto-analysis complete; incomplete analysis does not expose partial results.",
+        "The imported Program and temporary project are ephemeral and deleted on close. Annotation operations edit session database metadata; original executable bytes are never written.",
+        "Cancelling an active Ghidra request terminates its ephemeral database and discards session annotations. The selected target remains open; the next provider query imports the original artifact again.",
+        "Default-space addresses use lowercase 0x-prefixed hexadecimal; other address spaces use <percent-encoded-space>:0x<hex>.",
+        "Pseudocode is Ghidra decompiler output, not original source and not text-equivalent to Hopper output.",
+        "External functions and functions without an analyzable body return null; other decompiler failures remain explicit.",
+        "Ghidra Listing reports a terminal call at 0x10021405c to 0x100451a68 ___cxa_throw (external=false, thunk=true, hasNoReturn=true); fallthrough is excluded by Ghidra's flow model. This records Ghidra's FunctionManager flag, not an independent verification that the callee cannot return.",
+        "macOS sessions require a matching executable Ghidra native decompiler; REA checks for it but does not build native components or change Gatekeeper quarantine state."
+      ]
+    },
+    "native-dl3-usb-stream-mapC": {
+      "evidence_id": "ev_e45966b4628f9b885e2e80b6e9b54e9fdaacda415a643bf3f2f028cfdc6d16ae",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x100214098"
+      },
+      "provider": {
+        "id": "ghidra",
+        "name": "Ghidra",
+        "version": "12.1.4"
+      },
+      "limitations": [
+        "The session serves operations only after Ghidra reports default auto-analysis complete; incomplete analysis does not expose partial results.",
+        "The imported Program and temporary project are ephemeral and deleted on close. Annotation operations edit session database metadata; original executable bytes are never written.",
+        "Cancelling an active Ghidra request terminates its ephemeral database and discards session annotations. The selected target remains open; the next provider query imports the original artifact again.",
+        "Default-space addresses use lowercase 0x-prefixed hexadecimal; other address spaces use <percent-encoded-space>:0x<hex>.",
+        "Pseudocode is Ghidra decompiler output, not original source and not text-equivalent to Hopper output.",
+        "External functions and functions without an analyzable body return null; other decompiler failures remain explicit.",
+        "Ghidra Listing reports a terminal call at 0x1002140d4 to 0x100451a68 ___cxa_throw (external=false, thunk=true, hasNoReturn=true); fallthrough is excluded by Ghidra's flow model. This records Ghidra's FunctionManager flag, not an independent verification that the callee cannot return.",
+        "macOS sessions require a matching executable Ghidra native decompiler; REA checks for it but does not build native components or change Gatekeeper quarantine state."
+      ]
+    },
+    "native-dl3-usb-stream-mapD": {
+      "evidence_id": "ev_5da91da09c731ce01b34a3058c469b894277017f2e2581cf8c4295f5ec42c8ef",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x100214130"
+      },
+      "provider": {
+        "id": "ghidra",
+        "name": "Ghidra",
+        "version": "12.1.4"
+      },
+      "limitations": [
+        "The session serves operations only after Ghidra reports default auto-analysis complete; incomplete analysis does not expose partial results.",
+        "The imported Program and temporary project are ephemeral and deleted on close. Annotation operations edit session database metadata; original executable bytes are never written.",
+        "Cancelling an active Ghidra request terminates its ephemeral database and discards session annotations. The selected target remains open; the next provider query imports the original artifact again.",
+        "Default-space addresses use lowercase 0x-prefixed hexadecimal; other address spaces use <percent-encoded-space>:0x<hex>.",
+        "Pseudocode is Ghidra decompiler output, not original source and not text-equivalent to Hopper output.",
+        "External functions and functions without an analyzable body return null; other decompiler failures remain explicit.",
+        "Ghidra Listing reports a terminal call at 0x100214174 to 0x100451a68 ___cxa_throw (external=false, thunk=true, hasNoReturn=true); fallthrough is excluded by Ghidra's flow model. This records Ghidra's FunctionManager flag, not an independent verification that the callee cannot return.",
+        "macOS sessions require a matching executable Ghidra native decompiler; REA checks for it but does not build native components or change Gatekeeper quarantine state."
+      ]
+    },
+    "native-usb-stream-map-table": {
+      "evidence_id": "ev_6b6651aa1692e57e99483f4e4599e23ad6febcc80cb0e4e5f982da6a17e6abaa",
+      "operation": "read_bytes",
+      "parameters": {
+        "address": "0x10046020b",
+        "length": 12
+      },
+      "provider": {
+        "id": "ghidra",
+        "name": "Ghidra",
+        "version": "12.1.4"
+      },
+      "limitations": [
+        "The session serves operations only after Ghidra reports default auto-analysis complete; incomplete analysis does not expose partial results.",
+        "The imported Program and temporary project are ephemeral and deleted on close. Annotation operations edit session database metadata; original executable bytes are never written.",
+        "Cancelling an active Ghidra request terminates its ephemeral database and discards session annotations. The selected target remains open; the next provider query imports the original artifact again.",
+        "Default-space addresses use lowercase 0x-prefixed hexadecimal; other address spaces use <percent-encoded-space>:0x<hex>.",
+        "Bytes reflect Ghidra's initialized memory, including loader fixups. Reads stop at an unmapped or uninitialized byte and report completeness explicitly.",
+        "macOS sessions require a matching executable Ghidra native decompiler; REA checks for it but does not build native components or change Gatekeeper quarantine state."
+      ]
+    },
+    "native-usb-routing-mapC-factory": {
+      "evidence_id": "ev_e545ac48c3475ebee37161607a683b895538b8e633d65efaacaf89474eb9c3d7",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x10016cb14"
+      },
+      "provider": {
+        "id": "ghidra",
+        "name": "Ghidra",
+        "version": "12.1.4"
+      },
+      "limitations": [
+        "The session serves operations only after Ghidra reports default auto-analysis complete; incomplete analysis does not expose partial results.",
+        "The imported Program and temporary project are ephemeral and deleted on close. Annotation operations edit session database metadata; original executable bytes are never written.",
+        "Cancelling an active Ghidra request terminates its ephemeral database and discards session annotations. The selected target remains open; the next provider query imports the original artifact again.",
+        "Default-space addresses use lowercase 0x-prefixed hexadecimal; other address spaces use <percent-encoded-space>:0x<hex>.",
+        "Pseudocode is Ghidra decompiler output, not original source and not text-equivalent to Hopper output.",
+        "External functions and functions without an analyzable body return null; other decompiler failures remain explicit.",
+        "Ghidra Listing reports a terminal call at 0x10016d910 to 0x100451a98 ___stack_chk_fail (external=false, thunk=true, hasNoReturn=true); fallthrough is excluded by Ghidra's flow model. This records Ghidra's FunctionManager flag, not an independent verification that the callee cannot return.",
+        "Ghidra Listing reports a terminal call at 0x10016d918 to 0x1000abb68 FUN_1000abb68 (external=false, thunk=false, hasNoReturn=true); fallthrough is excluded by Ghidra's flow model. This records Ghidra's FunctionManager flag, not an independent verification that the callee cannot return.",
+        "macOS sessions require a matching executable Ghidra native decompiler; REA checks for it but does not build native components or change Gatekeeper quarantine state."
+      ]
+    },
+    "native-usb-routing-mapD-factory": {
+      "evidence_id": "ev_53d9aa51e921425a9fffccfba401c958c567e6b239c08d9c52a38030891b6e1a",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x10016dc84"
+      },
+      "provider": {
+        "id": "ghidra",
+        "name": "Ghidra",
+        "version": "12.1.4"
+      },
+      "limitations": [
+        "The session serves operations only after Ghidra reports default auto-analysis complete; incomplete analysis does not expose partial results.",
+        "The imported Program and temporary project are ephemeral and deleted on close. Annotation operations edit session database metadata; original executable bytes are never written.",
+        "Cancelling an active Ghidra request terminates its ephemeral database and discards session annotations. The selected target remains open; the next provider query imports the original artifact again.",
+        "Default-space addresses use lowercase 0x-prefixed hexadecimal; other address spaces use <percent-encoded-space>:0x<hex>.",
+        "Pseudocode is Ghidra decompiler output, not original source and not text-equivalent to Hopper output.",
+        "External functions and functions without an analyzable body return null; other decompiler failures remain explicit.",
+        "Ghidra Listing reports a terminal call at 0x10016f3b8 to 0x1000abb68 FUN_1000abb68 (external=false, thunk=false, hasNoReturn=true); fallthrough is excluded by Ghidra's flow model. This records Ghidra's FunctionManager flag, not an independent verification that the callee cannot return.",
+        "Ghidra Listing reports a terminal call at 0x10016f3c0 to 0x1000abb68 FUN_1000abb68 (external=false, thunk=false, hasNoReturn=true); fallthrough is excluded by Ghidra's flow model. This records Ghidra's FunctionManager flag, not an independent verification that the callee cannot return.",
+        "Ghidra Listing reports a terminal call at 0x10016f3c8 to 0x100451a98 ___stack_chk_fail (external=false, thunk=true, hasNoReturn=true); fallthrough is excluded by Ghidra's flow model. This records Ghidra's FunctionManager flag, not an independent verification that the callee cannot return.",
+        "macOS sessions require a matching executable Ghidra native decompiler; REA checks for it but does not build native components or change Gatekeeper quarantine state."
+      ]
+    }
+  },
+  "public_protocol_reference": {
+    "author": "Mike Lothian",
+    "project": "Vino v3",
+    "commit": "3dfa2df6107cd046d9732d352e1b15fbd77f14ab",
+    "submission_url": "https://lore-kernel.gnuweeb.org/dri-devel/20260826163913.7052-1-mike%40fireburn.co.uk/",
+    "source_url": "https://github.com/FireBurn/linux/tree/3dfa2df6107cd046d9732d352e1b15fbd77f14ab/drivers/gpu/drm/vino",
+    "use": "protocol facts and crosschecks, not a linked dependency",
+    "native_crosschecks": [
+      "RESET16 literal",
+      "TRANS channel-open32 literal",
+      "C1/22 request",
+      "40/24 boolean transition",
+      "stream-to-endpoint routing variants"
+    ]
+  },
+  "offline_downstream_and_haar": {
+    "status": "implemented; no hardware verification beyond encrypted hello",
+    "constraint": "user requested DisplayLink Manager remain running; offline work only",
+    "hardware_attempt": {
+      "log": "rust-monitor-setup-1.log",
+      "result": "exclusive metadata interface claim failed 0xe00002c5 before startup"
+    },
+    "reference_commit": "3dfa2df6107cd046d9732d352e1b15fbd77f14ab",
+    "reference_files": [
+      "session/setup.rs",
+      "cp.rs",
+      "cp/edid.rs",
+      "drm_sink/presence.rs",
+      "video/haar/transform.rs"
+    ],
+    "implemented": [
+      "owned and poisoned control session with counters",
+      "Ridge downstream keys and finalization",
+      "plaintext HDCP family with explicit provenance",
+      "post-commit interface refresh",
+      "counter-matched sequential EDID discovery and checksum validation",
+      "BGRA colour and three-level Haar transform"
+    ],
+    "remaining": [
+      "hardware verification",
+      "mode programming",
+      "live video endpoint transfer",
+      "capture integration",
+      "hotplug and recovery"
+    ],
+    "validation": {
+      "workspace_unit_tests": 90,
+      "scenario_tests": 15,
+      "ignored_live_capture_tests": 2,
+      "displaylink_tests": 32,
+      "clippy": "workspace all-targets -D warnings passed"
+    }
+  },
+  "offline_ridge_video": {
+    "scope": "offline only; DisplayLink Manager kept running; no USB claims/transfers",
+    "reference_commit": "3dfa2df6107cd046d9732d352e1b15fbd77f14ab",
+    "implemented": [
+      "Ridge/Wide 64x16 colour strip encoder",
+      "signed quantization and entropy grammar",
+      "frame records with raster band identity and steady bit",
+      "three presentation trailer records",
+      "generated five Wide decoder tables and quantizer configuration",
+      "ten-record 2560-byte arm plus first frame in contiguous buffer",
+      "shared CTR/CMAC construction"
+    ],
+    "native_table_literal_search": {
+      "target": "DisplayLinkUserAgent-arm64",
+      "complete_wide_tables_found": 0,
+      "quantization_table_found": false,
+      "interpretation": "representation and native producer unresolved; not proof of absence of this protocol"
+    },
+    "validation": {
+      "workspace_unit_tests": 99,
+      "scenario_tests": 15,
+      "ignored_live_capture_tests": 2,
+      "clippy": "workspace all-targets -D warnings passed",
+      "fmt": "passed",
+      "test_log_sha256": "c80e83a5404300a824f398d6e4d3c592d65d40b2025d69f2511af1942dcf15d3"
+    },
+    "limitations": [
+      "no mode programming",
+      "no live video endpoint submission",
+      "no comparison against captured Ridge video",
+      "no capture-to-transport sink",
+      "no live stream lifecycle/recovery"
+    ]
+  },
+  "offline_mode_and_transport": {
+    "scope": "offline development only; no USB claims or transfers performed",
+    "user_end_state": "second macOS desktop through Dell dock with DisplayLink Manager removed",
+    "implemented": [
+      "shared borrowed EDID validator",
+      "base and CTA detailed timing inventory with explicit issues",
+      "validated progressive SDR mode and Ridge48/22 payload",
+      "owned start_video/present_frame APIs with EDID mode gate",
+      "bounded eight-deep native bulk output queue and poison/cleanup lifecycle",
+      "offline EDID CLI"
+    ],
+    "reference_commit": "3dfa2df6107cd046d9732d352e1b15fbd77f14ab",
+    "edid_sources": [
+      {
+        "url": "https://raw.githubusercontent.com/torvalds/linux/master/include/drm/drm_edid.h",
+        "local_file": "linux-drm-edid.h",
+        "sha256": "62d60d78c2bbb1f25668fc3af4719f61b88cf8622b3914e91c997b005eccfc20"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/torvalds/linux/master/drivers/gpu/drm/drm_edid.c",
+        "local_file": "linux-drm-edid.c",
+        "sha256": "0935d061b647d44dd3015217adb549eea22246f547b9b2f4f5169fdac9edc17f"
+      }
+    ],
+    "validation": {
+      "workspace_unit_tests": 106,
+      "scenario_tests": 15,
+      "ignored_live_capture": 2,
+      "test_log_sha256": "524213abcea380cfa9d2ebf622f7fa97ad70fe04ead0ecb85f31d5450998564a",
+      "edid_cli": "synthetic1080p60 fixture decoded clock14850, refresh60, preferred=true; NOT a hardware EDID"
+    },
+    "unverified": [
+      "native video queue and mode activation",
+      "physical scanout",
+      "cadence/sustained bandwidth",
+      "FrameSink integration",
+      "independent macOS virtual display",
+      "hotplug/blank/recovery"
+    ],
+    "correction": "arm prefix and initial pixels share first transfer; full frame can continue in64KiB transfers, rather than requiring entire large frame in one URB"
+  },
+  "workspace_relocation": {
+    "new_project": "/Users/lucaspradel/Projects/rea/_reference/dock-capture-rs",
+    "compatibility_link": "/Users/lucaspradel/Projects/dock-capture-rs",
+    "analysis_workspace_link": "/Users/lucaspradel/Projects/rea/_reference/displaylink-protocol-analysis",
+    "analysis_authoritative_location": "/Users/lucaspradel/Downloads/displaylink-protocol-analysis",
+    "verified_source_file_count": 55,
+    "git_status_identical": true,
+    "method": "same-volume directory rename; original path replaced by symlink; no files copied or removed"
+  },
+  "virtual_display_and_capture_sink": {
+    "source": {
+      "url": "https://chromium.googlesource.com/chromium/src/+/HEAD/ui/display/mac/test/virtual_display_util_mac.mm",
+      "git_blob_sha1": "be79514b3803c3b6078fa8d96022aa185ab4f940",
+      "sha256": "97f4982f03e526ed8c93b7da40c3f57b196bb20cde97ba93920f7a52409a0b3f",
+      "use": "private CoreGraphics class/selector ABI facts only; no source bodies copied",
+      "runtime_check": "all required class and selector encodings verified on current Mac by virtual-api; no virtual display created"
+    },
+    "implemented": [
+      "source-bound FrameSink and retained status/cleanup handle",
+      "black-frame shutdown and per-head key retirement",
+      "main-thread virtual desktop owner with runtime ABI gates"
+    ],
+    "hardware_scope": "read-only virtual-api probe only; no virtual desktop created, USB claimed, or pixels submitted",
+    "limitations": [
+      "standalone command runtime unverified",
+      "virtual creation/capture/removal unverified",
+      "mode and video output unverified"
+    ]
+  },
+  "standalone_command_offline": {
+    "command": "displaylink drive REGISTRY_ID CONNECTOR",
+    "executed_scope": "argument/mode tests and --help only; no live drive execution",
+    "implemented": [
+      "exact source/dock selection and existing capture-permission preflight",
+      "advertised detailed-mode selection with explicit offset",
+      "independent virtual display bound to capture sink",
+      "owned capture start failures",
+      "stop retries retaining source until confirmation",
+      "virtual removal observation",
+      "bounded cancellation cleanup retries"
+    ],
+    "native_followup": {
+      "setmode_literal_file_offset": "0x4a4f02",
+      "xref_instruction": "0x1000e1a7c",
+      "result": "CoreGraphics change-notification formatter, not USB mode serialization",
+      "nm24_file_offset": "0x460f48",
+      "nm24_xrefs": [],
+      "procedure": "0x1000e195c"
+    },
+    "validation": {
+      "workspace_library_unit_tests": 109,
+      "scenario_tests": 15,
+      "ignored_live_capture_tests": 2,
+      "cli_tests": 2,
+      "cli_test_scope": "full workspace ran first CLI test; focused CLI rerun passed both after adding mode-selection case",
+      "clippy": "passed workspace all-targets -D warnings",
+      "help": "passed"
+    },
+    "remaining": [
+      "native standalone hardware execution",
+      "physical scanout and extended desktop verification",
+      "capture/virtual lifecycle and timing verification",
+      "release encode performance and sustained stream behavior",
+      "hotplug and recovery"
+    ]
+  },
+  "offline_performance_and_timing": {
+    "scope": "offline only; no USB or virtual desktop creation",
+    "encoder_report": {
+      "scope": "offline single-frame release encoding; excludes capture, USB, mandatory repeated presentations and physical scanout",
+      "method": "separate sequential processes; one first encode plus10 warm samples per pattern; /usr/bin/time -l; input pixels deterministic",
+      "cold_scope": "first_ms is first in-process encode, not cold OS cache; release build separate6.15seconds",
+      "process_family": "one benchmark process, no child workers",
+      "unmeasured": [
+        "agent token costs",
+        "provider analysis costs",
+        "end-to-end driver FPS",
+        "thermal and host background load"
+      ],
+      "equivalence": "256 structured/seeded-noise strips byte-identical to preserved pre-optimization Rust encoder",
+      "baseline_source_sha256": "8a67e5bb9f56b27ce9ee3067d3ae1bbbe25d83579f5a05ff86ab1171dc709df4",
+      "optimized_source_sha256": "ccd30bf4d0e25a5ff9900cd1f6f3e3830e5e2cd2d2aa9cb2cf6b9f683b006003",
+      "records": [
+        {
+          "dimensions": [
+            1920,
+            1080
+          ],
+          "pattern": "black",
+          "before": {
+            "width": 1920,
+            "height": 1080,
+            "pattern": "black",
+            "warm_samples": 10,
+            "encoded_bytes": 115424,
+            "first_ms": 16.006,
+            "warm_median_ms": 15.007,
+            "warm_p95_ms": 15.233,
+            "encode_only_fps": 66.64,
+            "elapsed_seconds": 0.17,
+            "user_cpu_seconds": 0.16,
+            "system_cpu_seconds": 0.0,
+            "peak_rss_bytes": 18268160
+          },
+          "after": {
+            "width": 1920,
+            "height": 1080,
+            "pattern": "black",
+            "warm_samples": 10,
+            "encoded_bytes": 115424,
+            "first_ms": 15.206,
+            "warm_median_ms": 15.402,
+            "warm_p95_ms": 15.808,
+            "encode_only_fps": 64.93,
+            "elapsed_seconds": 0.48,
+            "user_cpu_seconds": 0.17,
+            "system_cpu_seconds": 0.0,
+            "peak_rss_bytes": 18251776
+          },
+          "median_speedup": 0.9743539800025971
+        },
+        {
+          "dimensions": [
+            1920,
+            1080
+          ],
+          "pattern": "desktop",
+          "before": {
+            "width": 1920,
+            "height": 1080,
+            "pattern": "desktop",
+            "warm_samples": 10,
+            "encoded_bytes": 1466224,
+            "first_ms": 35.291,
+            "warm_median_ms": 35.003,
+            "warm_p95_ms": 35.285,
+            "encode_only_fps": 28.57,
+            "elapsed_seconds": 0.39,
+            "user_cpu_seconds": 0.38,
+            "system_cpu_seconds": 0.0,
+            "peak_rss_bytes": 21331968
+          },
+          "after": {
+            "width": 1920,
+            "height": 1080,
+            "pattern": "desktop",
+            "warm_samples": 10,
+            "encoded_bytes": 1466224,
+            "first_ms": 19.811,
+            "warm_median_ms": 19.251,
+            "warm_p95_ms": 19.606,
+            "encode_only_fps": 51.94,
+            "elapsed_seconds": 0.22,
+            "user_cpu_seconds": 0.21,
+            "system_cpu_seconds": 0.0,
+            "peak_rss_bytes": 21364736
+          },
+          "median_speedup": 1.8182432081450313
+        },
+        {
+          "dimensions": [
+            1920,
+            1080
+          ],
+          "pattern": "noise",
+          "before": {
+            "width": 1920,
+            "height": 1080,
+            "pattern": "noise",
+            "warm_samples": 10,
+            "encoded_bytes": 6412160,
+            "first_ms": 139.004,
+            "warm_median_ms": 138.161,
+            "warm_p95_ms": 153.383,
+            "encode_only_fps": 7.24,
+            "elapsed_seconds": 1.56,
+            "user_cpu_seconds": 1.54,
+            "system_cpu_seconds": 0.0,
+            "peak_rss_bytes": 92061696
+          },
+          "after": {
+            "width": 1920,
+            "height": 1080,
+            "pattern": "noise",
+            "warm_samples": 10,
+            "encoded_bytes": 6412160,
+            "first_ms": 33.11,
+            "warm_median_ms": 30.473,
+            "warm_p95_ms": 31.256,
+            "encode_only_fps": 32.82,
+            "elapsed_seconds": 0.35,
+            "user_cpu_seconds": 0.34,
+            "system_cpu_seconds": 0.01,
+            "peak_rss_bytes": 92045312
+          },
+          "median_speedup": 4.5338824533193325
+        },
+        {
+          "dimensions": [
+            2560,
+            1440
+          ],
+          "pattern": "desktop",
+          "before": {
+            "width": 2560,
+            "height": 1440,
+            "pattern": "desktop",
+            "warm_samples": 10,
+            "encoded_bytes": 2604912,
+            "first_ms": 60.637,
+            "warm_median_ms": 60.28,
+            "warm_p95_ms": 61.57,
+            "encode_only_fps": 16.59,
+            "elapsed_seconds": 0.67,
+            "user_cpu_seconds": 0.66,
+            "system_cpu_seconds": 0.0,
+            "peak_rss_bytes": 30687232
+          },
+          "after": {
+            "width": 2560,
+            "height": 1440,
+            "pattern": "desktop",
+            "warm_samples": 10,
+            "encoded_bytes": 2604912,
+            "first_ms": 35.17,
+            "warm_median_ms": 33.49,
+            "warm_p95_ms": 36.835,
+            "encode_only_fps": 29.86,
+            "elapsed_seconds": 0.38,
+            "user_cpu_seconds": 0.37,
+            "system_cpu_seconds": 0.0,
+            "peak_rss_bytes": 30687232
+          },
+          "median_speedup": 1.7999402806808003
+        },
+        {
+          "dimensions": [
+            2560,
+            1440
+          ],
+          "pattern": "noise",
+          "before": {
+            "width": 2560,
+            "height": 1440,
+            "pattern": "noise",
+            "warm_samples": 10,
+            "encoded_bytes": 11397744,
+            "first_ms": 246.209,
+            "warm_median_ms": 246.537,
+            "warm_p95_ms": 254.23,
+            "encode_only_fps": 4.06,
+            "elapsed_seconds": 2.74,
+            "user_cpu_seconds": 2.72,
+            "system_cpu_seconds": 0.01,
+            "peak_rss_bytes": 130498560
+          },
+          "after": {
+            "width": 2560,
+            "height": 1440,
+            "pattern": "noise",
+            "warm_samples": 10,
+            "encoded_bytes": 11397744,
+            "first_ms": 54.378,
+            "warm_median_ms": 53.807,
+            "warm_p95_ms": 54.75,
+            "encode_only_fps": 18.58,
+            "elapsed_seconds": 0.61,
+            "user_cpu_seconds": 0.6,
+            "system_cpu_seconds": 0.01,
+            "peak_rss_bytes": 153321472
+          },
+          "median_speedup": 4.581875964093891
+        }
+      ]
+    },
+    "protocol_corrections": [
+      "interactive CMAC/counter echo wait without post-ACK quiet read",
+      "64ms/1MiB interactive reply budget and queued post-echo tail",
+      "16-bit request-ID wrapping separate from monotonic cipher counter",
+      "400ms startup carrier tail",
+      "8 full-surface presentations during3s training,2 afterward",
+      "250ms idle control maintenance via capture owner run loop"
+    ],
+    "validation": {
+      "library_unit_tests": 111,
+      "scenario_tests": 15,
+      "cli_tests": 2,
+      "ignored_live_capture_tests": 2,
+      "clippy": "workspace all-targets -D warnings passed",
+      "fmt": "passed",
+      "test_log_sha256": "7edacd5da5ba01cb4b00467b71b5310f12fe292a7a6994443a21a2b3d05a23ad"
+    },
+    "unverified": [
+      "native interactive acknowledgment/cadence",
+      "native repeated frame/carrier behavior",
+      "actual capture/USB/physical output",
+      "cold startup without DisplayLink Manager"
+    ]
+  },
+  "shared_handler_audit": {
+    "scope": "offline shared-handler ownership audit and standalone release verification",
+    "workspace": "/Users/lucaspradel/Projects/rea/_reference/dock-capture-rs",
+    "changes": [
+      "Discard descriptors before acknowledged connector engagement",
+      "Reset presence/readiness/descriptor state after engagement",
+      "Accept only the latest authenticated probe counter"
+    ],
+    "validation": {
+      "unit_tests": 112,
+      "scenario_tests": 15,
+      "cli_tests": 2,
+      "total_passed": 129,
+      "ignored_live_capture_tests": 2,
+      "clippy": "workspace all-targets -D warnings passed",
+      "release": "ARM64 Mach-O build passed"
+    },
+    "release_sha256": "3a14e6254d3dfc339356500033590a0cb7a74bc5a235d731900daec4b67ca014",
+    "dynamic_dependencies": "target/release/dockcap:\n\t/System/Library/Frameworks/ApplicationServices.framework/Versions/A/ApplicationServices (compatibility version 1.0.0, current version 66.0.0)\n\t/System/Library/Frameworks/IOKit.framework/Versions/A/IOKit (compatibility version 1.0.0, current version 275.0.0)\n\t/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation (compatibility version 150.0.0, current version 4109.1.255)\n\t/System/Library/Frameworks/ScreenCaptureKit.framework/Versions/A/ScreenCaptureKit (compatibility version 1.0.0, current version 1.0.0)\n\t/System/Library/Frameworks/CoreGraphics.framework/Versions/A/CoreGraphics (compatibility version 64.0.0, current version 1965.1.4)\n\t/System/Library/Frameworks/Foundation.framework/Versions/C/Foundation (compatibility version 300.0.0, current version 4109.1.255)\n\t/System/Library/Frameworks/CoreMedia.framework/Versions/A/CoreMedia (compatibility version 1.0.0, current version 3285.11.5)\n\t/System/Library/Frameworks/CoreVideo.framework/Versions/A/CoreVideo (compatibility version 1.2.0, current version 726.2.0)\n\t/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1356.0.0)\n\t/usr/lib/libiconv.2.dylib (compatibility version 7.0.0, current version 7.0.0)\n\t/usr/lib/libobjc.A.dylib (compatibility version 1.0.0, current version 228.0.0)\n\t/System/Library/Frameworks/ColorSync.framework/Versions/A/ColorSync (compatibility version 1.0.0, current version 3813.1.2)\n",
+    "logs": {
+      "rust-shared-handler-audit-tests.log": "5117e0b53aaa9b208af17324fd3f721631edea5b32f2dc5b1acd0ef3f6bdc36d",
+      "rust-shared-handler-audit-clippy.log": "9b091df221fb121db31a598cdc1f6b3a4d53a68bbed1417a6f97d47d28e6812c",
+      "rust-standalone-release-build.log": "12e5f4f01133885751ae8ebb388cb9c60aa28932d8365ca144f2e734e4351ef7"
+    },
+    "authority": "Keep DisplayLink Manager running; continue offline work",
+    "hardware_actions_this_audit": [],
+    "remaining_required_proof": [
+      "Actual monitor EDID and connector attribution",
+      "Native mode activation and video endpoint output",
+      "Independent virtual desktop creation/capture/removal",
+      "Cold startup and physical second-screen output without DisplayLink Manager"
+    ],
+    "limitations": [
+      "No pixel payload has been sent to the dock",
+      "Untyped asynchronous EDID pushes have no established connector identity",
+      "OS-only release linkage does not establish physical output",
+      "Hotplug/recovery and sustained runtime are not verified"
+    ],
+    "goal_complete": false
+  },
+  "live_hardware_tests": {
+    "device": {
+      "registry_id": 4298325638,
+      "vid": "17e9",
+      "pid": "6013",
+      "product": "Dell Universal Hybrid Video Dock",
+      "monitor_description_from_user": "4K Gigabyte gaming TV",
+      "monitor_connector": 1,
+      "edid_bytes": 384,
+      "edid_sha256": "c07a728cc946afa3a67fe659e3c9af19d31c3acf24efe5ca88e6469b29281d24"
+    },
+    "authority": "User closed DisplayLink Manager and authorized live tests; earlier offline-only constraint superseded.",
+    "hardware_observed": [
+      "Native exclusive USB claim succeeded",
+      "Dock-wide H/L/V and both downstream H/L proofs verified",
+      "Connector1 returned checksum-valid physical384B EDID",
+      "Mode activation and captured desktop submissions completed on EP0b",
+      "Final10s desktop run returned0:9complete frames,0sinkerrors/unreadable/panics",
+      "Capture stop and dock shutdown acknowledged",
+      "FreshSCKinventory and separate process confirmed virtual source removed"
+    ],
+    "physical_feedback": [
+      {
+        "test": "4K60 desktop",
+        "result": "User reports flicker thenblack"
+      },
+      {
+        "test": "1440p60 desktop",
+        "result": "User reports flicker thenno signal"
+      },
+      {
+        "test": "Direct1440p60solidcolourcycle",
+        "result": "User reports colours appeared"
+      },
+      {
+        "test": "Red-gradient-checkerboard shortcycle",
+        "result": "User reports onlyred thenblack/no signal; shorttestexpiration may confound observation"
+      },
+      {
+        "test": "Red-only steady-bit omission",
+        "result": "Inconclusive after user clarified observation was uncertain; no root cause established"
+      }
+    ],
+    "inferences": [
+      "Physical direct-colour output has user confirmation",
+      "Standalone usable desktop is NOT established",
+      "Content encoding versus capture versus sustained state transition remains unresolved"
+    ],
+    "changes": [
+      "Do not skip EDID engage solely on initial absent status",
+      "Log nonsecret authenticated probe and mode reply metadata",
+      "Own app-scoped extended-desktop configuration for created source",
+      "Bind virtualidentity to requested dimensions",
+      "Permit capture scaling to verified transport timing and validate actual buffers",
+      "Use successful fresh SCKabsence rather than staleCGinventory for removal",
+      "Shared connect owner for drive/pattern/detail-pattern",
+      "InteractiveEnterstop for pattern diagnostics"
+    ],
+    "experiment": {
+      "steady_bit_omission": "Inconclusive: user corrected earlier answer, saying they had not paid attention and red may not have appeared. Standard policy restored.",
+      "current": "No live driver test active; owned96642 stopped cleanly with dock shutdown acknowledgment."
+    },
+    "validation": {
+      "unit_tests": 113,
+      "scenarios": 15,
+      "cli_tests": 2,
+      "total_passed": 130,
+      "ignored_live_capture_tests": 2,
+      "clippy": "workspace all-targets -D warnings passed",
+      "fmt": "passed",
+      "release": "ARM64 release build passed",
+      "logs": {
+        "rust-live-held-final-tests.log": "13f7002a8d4318667118e907561611c47518fdc3b065da8214ed27d967e98bd2",
+        "rust-live-held-final-clippy.log": "0e9c3dd62c77efa3a3425f9040c2dbb04bc444c560df156651cf1032e0c96fca"
+      }
+    },
+    "goal_complete": false,
+    "vendor_application": "Left closed by user; never uninstalled or modified",
+    "log_sha256": {
+      "rust-live-drive-final.log": "a04a23df5c2e012f0d4d6233393bd89e5a7f00d977aff7f48cae7f9b81c494b6",
+      "rust-live-drive-1440p60.log": "4b5542c0a8540b7867bf1a42e97627af9a6173fcee319bd1a0b806fb78a2cbe9",
+      "rust-live-pattern-1440p60.log": "555cf76a99fca72fe8c4ec736e997ffef865ca25bb36e54def6ea3a06839c8f6",
+      "rust-live-detail-pattern-repeat.log": "fb61f91d0c1652b3409b2fab9b43a0795bba2c59291d4d0874f6b95bdfdeaf80",
+      "rust-live-no-steady-bit.log": "c04730ae0c14a9c73df103935a56c3ebe80f6d464657b12412bb52cf3dd1e49e",
+      "rust-live-drive-cleanup-after-release-displays.log": "3017aae901496e5cb5478d7ac3afa23e6cb54dfd2e254b5ad93de3f35fc98793"
+    }
+  },
+  "session_heartbeat_fix": {
+    "finding": "Recurring session heartbeat was missing from Rust maintain; status polls alone are a different command.",
+    "source": {
+      "pinned_vino_commit": "3dfa2df6107cd046d9732d352e1b15fbd77f14ab",
+      "heartbeat_layout": "vino-v3/cp.rs:65-82",
+      "independent_3s_schedule": "vino-v3/vino.rs:734-743 and 889-901"
+    },
+    "fix": [
+      "ControlSession owns one heartbeat deadline shared across heads",
+      "Authenticated 16/75 heartbeat has e0 2e at offsets22-23",
+      "Maintenance services heartbeat independently of250ms status polls",
+      "EDID discovery services overdue heartbeat while preserving its replies for discovery",
+      "Standard3s video training and steady record0x20 restored"
+    ],
+    "validation": {
+      "workspace_passed": 130,
+      "ignored_capture_tests": 2,
+      "release_build": "passed",
+      "clippy": "workspace all-targets -D warnings passed"
+    },
+    "live_evidence": [
+      "Setup and recurring heartbeat replies have authenticated matching counter echoes",
+      "Current red run crossed3s with normaltraining; completed240updates over34s and shutdown cleanly",
+      "User answered earlier full-startup-hold question with stayingred; response arrived during newheartbeat run, so causal attribution remains limited",
+      "Heartbeat-fixed detail-pattern test active; awaiting unambiguous current physical confirmation"
+    ],
+    "temporary_overrides_remaining": false,
+    "current_session": 68950,
+    "current_log": "rust-live-detail-heartbeat.log",
+    "goal_complete": false,
+    "hashes": {
+      "rust-session-heartbeat-tests.log": "1a0d23b96cde209c0b19442599c036554aae93a3a698a8f5fe1d70d42f940fa4",
+      "rust-session-heartbeat-build.log": "29e026a93291831e3d07155d5e0b0d2417b15a178c6d0ff68054c7bf6cc5d5b1",
+      "rust-session-heartbeat-clippy.log": "15fdaa8ffa541cef5f95902aa87c26386a1af2f4df1c4212eb8432c06a0f3e34",
+      "rust-live-red-heartbeat.log": "9982bc04f147cd1668dc2b0e76842d624a7c6703f28261f53cb1dea163590387"
+    }
+  },
+  "working_desktop": {
+    "milestone": "User-confirmed working extended desktop with DisplayLink Manager closed",
+    "device": "Dell Universal Hybrid Video Dock 17e9:6013, connector1, Gigabyte4K gaming display",
+    "physical_observations": [
+      {
+        "test": "1440p60red-gradient-checkerboard withperiodicheartbeat",
+        "user": "yeah i saw a lot of them now is black but all of them were visible",
+        "log_result": "Completed180s deadline and acknowledged shutdown;1232updates at179.4s"
+      },
+      {
+        "test": "Actual macOSextended desktop throughRust at4K60output,capture10fps",
+        "user": "Yes, desktop and movement work",
+        "log_result": "121capturedframes;0sinkerrors,0unreadable,0callbackpanics;cleanstopanddockshutdownacknowledged;sourceabsentfromfreshcaptureinventory"
+      }
+    ],
+    "output_mode": {
+      "physical_signal_pixels": [
+        3840,
+        2160
+      ],
+      "refresh_hz": 60,
+      "source_desktop_pixels": [
+        1920,
+        1080
+      ],
+      "capture_output_pixels": [
+        3840,
+        2160
+      ],
+      "capture_fps_limit": 10,
+      "scaling": "ScreenCaptureKit upscales source canvas; not a native4Kdesktop claim"
+    },
+    "implementation": "Rust driver plus native macOS frameworks; no vendor binary/helper invoked by driver",
+    "vendor_state": "Manager main app/UserAgent closed; installed XpcService may remain; no uninstall performed",
+    "fix": "Recurringauthenticated16/75sessionheartbeat every3s,independentof250msstatuspolls",
+    "cleanup": "Timeddesktopdriver53544 stoppedusingEnter;exit0;121framesclean;onlyownedvirtualsource released",
+    "verification_remaining": [
+      "Cold dock powercycle and reconnect without restarting vendorManager",
+      "Native4Kdesktopcanvas,30/60fpscaptureperformance,hotplug/recovery notverified"
+    ],
+    "cold_start_question": "User asked to disconnectUSB,poweroffdock10s,reconnectpowerandUSB,thenreply; pending. Do not assume reconnection from elapsed time.",
+    "logs": {
+      "rust-live-detail-heartbeat.log": "1f5428f6282241d07cbc01a4875875fb0e62bbf88d70388887b83edd53a8c93f",
+      "rust-live-desktop-4k-heartbeat.log": "654991678dbe4ba9fb7d6afcbffd214a81d5bdc000387c3747fa18e8248345d0"
+    },
+    "goal_complete": false
+  },
+  "changed_region_delivery": {
+    "first_live_trial": "FAILED: user reported trails, corruption, flicker or black screen",
+    "fallback": "User confirmed full-frame output clean and stable; still sluggish",
+    "default": "full",
+    "correction": "Expand owed strip selection to complete 256x64 Ridge buffer regions, including idle replay and clipped edges",
+    "diagnosis_status": "Corrected complete-region selection passed physical check on this Dell/TV: user said Clean and smoother",
+    "validation": {
+      "tests_passed": 140,
+      "live_capture_tests_ignored": 2,
+      "clippy": "workspace all targets passed",
+      "release": "CLI and examples built"
+    },
+    "acer": "Direct Mac USB-C native 1920x1080 165Hz confirmed; dock USB-C unverified",
+    "goal_complete": false,
+    "corrected_live_result": {
+      "session": 28844,
+      "display_id": 72,
+      "user_feedback": "Clean and smoother",
+      "signal": "3840x2160 60Hz",
+      "logical_workspace": "2304x1296",
+      "capture_delivery_observed_intervals_fps": [
+        47.2,
+        51.4
+      ],
+      "limits": "Not sustained60fps, no120Hz claim, no broad dock or long-term validation"
+    }
+  },
+  "performance_layout_refresh": {
+    "saved_layout": {
+      "store": "~/Library/Application Support/Dock Capture/layouts.v1",
+      "restored_runtime_id_transitions": [
+        [
+          73,
+          74
+        ],
+        [
+          74,
+          75
+        ],
+        [
+          75,
+          76
+        ],
+        [
+          76,
+          77
+        ]
+      ],
+      "positions_points": {
+        "TV": [
+          -2304,
+          -509
+        ],
+        "Acer": [
+          1512,
+          0
+        ],
+        "MacBook": [
+          0,
+          0
+        ]
+      },
+      "identity": "native UUID+facts; owned physical EDID+connector+unique USB serial",
+      "scope": "Exact identity and logical geometry profiles; no guessed match"
+    },
+    "live_4k60": {
+      "capture_ack_fps_typical": 58,
+      "user_feedback": "Visible but still choppy"
+    },
+    "live_1440p120": {
+      "edid_offset": "0xc1",
+      "exact_refresh_ratio": [
+        486290000,
+        4056500
+      ],
+      "capture_ack_fps_observed_typical_range": [
+        100,
+        111
+      ],
+      "user_feedback": "Much smoother but occasional weird skips",
+      "scanout_rate_measured": false,
+      "dynamic_worker_user_feedback": "Skips are gone or much reduced",
+      "current_source_id": 77,
+      "feedback_scope": "Controlled moving-gradient window; sustained video and unique physical scanout not measured"
+    },
+    "4k120": "Advertised1097.75MHz exceeds reconstructedRidge655.35MHz; unsupported",
+    "async_video": "One retained encoded frame (caller output budget), sliding window at most2MiB/32x64KiB transfers per connector; refill after exact completion, fixed two-second frame deadline, exact complete-frame receipt required before ack; user-confirmed clean output through driver override; all944 logged updates async in low-traffic follow-up, comparable video throughput still unverified",
+    "memory": {
+      "rust_soak_updates": 900,
+      "net_retained_rust_bytes": 0,
+      "net_retained_rust_blocks": 0,
+      "allocation_calls_before": 831315,
+      "allocation_calls_after": 324120,
+      "native_leak_scan": "Restricted inspection; same288/14400bytes AppIntents/XPC cycles in two earlier process snapshots; no universal zero leak claim"
+    },
+    "verification_remaining": [
+      "Sustained evenly paced60/120 unique frames and full video playback",
+      "AcerUSB-C video throughdock",
+      "Native allocation growth across longer reconnect and sleep/wake cycles"
+    ],
+    "goal_complete": false,
+    "shutdown_verification": {
+      "source_id": 76,
+      "exit_code": 0,
+      "dock_shutdown": "acknowledged",
+      "fresh_capture_inventory": "source absent",
+      "unreadable_frames": 0,
+      "sink_errors": 0,
+      "callback_panics": 0,
+      "fix": "Pump main run loop while awaiting the same bounded SCK callback request"
+    },
+    "dynamic_workers": {
+      "chunk_slots": 64,
+      "minimum_changed_tiles": 512,
+      "maximum_workers": 8,
+      "controlled_4k_p95_ms_fixed": [
+        17.494,
+        14.156
+      ],
+      "controlled_4k_p95_ms_dynamic": [
+        13.937,
+        12.938
+      ],
+      "controlled_1440p_p95_ms_fixed": [
+        7.614,
+        9.212
+      ],
+      "controlled_1440p_p95_ms_dynamic": [
+        5.654,
+        6.715
+      ],
+      "scope": "Paired CPU-only runs; payload bytes identical; elapsed-time gain not uniform"
+    },
+    "interactive_qos": "Opt-in only; mixed controlled results; disabled in live configuration",
+    "validation": {
+      "tests_passed": 175,
+      "live_capture_tests_ignored": 2,
+      "clippy": "workspace all-targets -D warnings passed",
+      "release_cli": "built"
+    }
+  },
+  "memory_lifecycle_hardening": {
+    "date": "2026-10-16",
+    "changes": [
+      "Per-frame/error callback autorelease pools",
+      "Post-end delivery gate shares sink mutex",
+      "Native pixel slices bounded by allocation size and isizeMAX",
+      "Bounded coalesced display mailbox256identities+overflow",
+      "Retryable display callback unregistration preserves ownership",
+      "USB failed frame ledger terminal and completion counts exact",
+      "Bounded64byte stop-input buffer",
+      "Layout parsing avoids transient token vectors and profile/file copies",
+      "Startup errors preserve cleanup failures and validate identity before position fallback"
+    ],
+    "tests_passed": 185,
+    "interactive_tests_ignored": 2,
+    "clippy": "workspace all-targets warnings denied passed",
+    "encoder_soak": {
+      "cycles": 240,
+      "warmup_cycles": 1,
+      "warmup_retained_rust_bytes": 112,
+      "warmup_retained_rust_blocks": 2,
+      "updates": 36000,
+      "checksum": 199670817120,
+      "overlapping_refreshes": 33840,
+      "full_motion_refreshes": 3600,
+      "abandoned_refreshes": 2160,
+      "geometry_rejections": 720,
+      "geometry_keyframes": 720,
+      "pending_owner_drops": 240,
+      "elapsed_seconds": 89.129242,
+      "allocation_calls": 25087162,
+      "baseline_rust_bytes": 724,
+      "peak_rust_heap_bytes": 68141078,
+      "remaining_rust_bytes": 0,
+      "remaining_rust_blocks": 0,
+      "scope": "isolated encoder and mock completion ownership Rust heap after reported warmup; production worker scheduling retained; excludes USB, native allocations and RSS"
+    },
+    "encoder_process_costs": {
+      "wall_seconds": 89.69,
+      "user_cpu_seconds": 177.19,
+      "system_cpu_seconds": 3.03,
+      "peak_rss_bytes": 89784320,
+      "comparison": "New overlap/lifecycle coverage; not equivalent to the earlier900update workload, no speedup claim"
+    },
+    "baseline_live": {
+      "samples": 49,
+      "elapsed_seconds": 240.39612698554993,
+      "rss_kib_first": 72512,
+      "rss_kib_last": 69568,
+      "rss_kib_min": 23936,
+      "rss_kib_max": 72976,
+      "scope": "Before-hardening live1440p120 driver; mostly idle desktop with intermittent updates; not a sustained video load; RSS includes allocator/OS behavior"
+    },
+    "limitations": [
+      "Warmup112bytes2blocks retained, originunknown",
+      "Restricted native scans retain frameworkXPC objects",
+      "Kernel completion failure may retain native buffer/context until process teardown",
+      "No hours-long sleep/wake or disconnect endurance claim"
+    ],
+    "goal_complete": false,
+    "hardened_live": {
+      "samples": 25,
+      "elapsed_seconds": 120.19298481941223,
+      "rss_kib_first": 46288,
+      "rss_kib_last": 76128,
+      "rss_kib_min": 42992,
+      "rss_kib_max": 93648,
+      "workload": "Mostly idle desktop with intermittent user activity; no sustained video workload established",
+      "restricted_leaks_first": {
+        "allocations": 282,
+        "bytes": 14096
+      },
+      "restricted_leaks_last": {
+        "allocations": 288,
+        "bytes": 14400
+      },
+      "scope": "Restricted AppIntents/XPC reports differ slightly; cannot establish whole-process leak freedom or attribute difference to Rust",
+      "shutdown": {
+        "source": 78,
+        "exit_code": 0,
+        "dock": "acknowledged",
+        "virtual_source": "absent from fresh capture inventory",
+        "unreadable": 0,
+        "sink_errors": 0,
+        "callback_panics": 0
+      },
+      "current_live": {
+        "source_id": 80,
+        "session": 97504,
+        "log": "rust-live-memory-control-120.log",
+        "physical_mode": "1440p119.879",
+        "logical_mode": "2304x1296",
+        "positions_preserved": true
+      }
+    },
+    "control_pacing_measurement": {
+      "control_status_max_ms": 11.477,
+      "control_heartbeat_max_ms": 1.491,
+      "active_intervals_over80fps": 56,
+      "active_ack_fps_min": 82.8,
+      "active_ack_fps_max": 112.7,
+      "scope": "Moving-gradient workload, not physical scanout. Startup control samples included. Driver mutex wait not instrumented. Not a sustained120fps claim.",
+      "current_source_id": 80,
+      "session": 97504,
+      "log": "rust-live-memory-control-120.log",
+      "positions": "TV(-2304,-509),Acer(1512,0),Mac(0,0), all verified",
+      "refresh_creation": "Exact119.879206Hz f64 requested; OS reports rounded120; actual cadence quantization unknown",
+      "tests_passed": 185,
+      "status_requests": 458,
+      "status_over8_33ms": 3,
+      "conclusion": "Most control replies sub-ms; few9-11ms outliers can contribute isolated skips. Uniform120FPS remains unproven; no full exclusion of control stalls.",
+      "motion_probe": {
+        "ui_callbacks": 7043,
+        "elapsed_seconds": 60.025,
+        "ui_callbacks_per_second": 117.33,
+        "physical_fps": "unknown",
+        "closed_cleanly": true
+      }
+    }
+  },
+  "image_fidelity_lossless": {
+    "status": "Preferred tested output native4K60; lossless RGB path still unresolved",
+    "diagnostic": "dockcap-lab codec_compare; lab-codec-compare.jsonl",
+    "collision_proves_current_lossy": true,
+    "configuration_golden_sha256": "756e65b86b4c242ac12547231fb6753eecbb88f842492400d7eb9427c04472fb",
+    "mathematical_limits": {
+      "unquantized_luma_dc_max": 16320,
+      "unquantized_chroma_dc_delta_witness": 32640,
+      "current_dc_bits": 10,
+      "current_chroma_ac_bits": 10,
+      "current_luma_ac_bits": 9,
+      "raw_rgb24_strip_bytes": 3072,
+      "encoded_strip_max_bytes": 4062
+    },
+    "vendor_static_evidence": {
+      "quality-native-factory-owner.json": {
+        "evidence_id": "ev_ce5dbb16bafd14a93f0500043768a34c3002aab599711f6c8259c650eba8a678",
+        "operation": "resolve_containing_procedure",
+        "parameters": {
+          "address": "0x100284b6c"
+        }
+      },
+      "quality-native-codec-wrapper-callers.json": {
+        "evidence_id": "ev_266f728fcc56a76390c4b65e838b9b37601bc03520417a888860c522294758ae",
+        "operation": "procedure_callers",
+        "parameters": {
+          "procedure": "0x100281ba8"
+        }
+      },
+      "quality-native-raw-transport-write.json": {
+        "evidence_id": "ev_83d55f4ac3e2d035ae31f983a02728b9dd4e51143e6d622000b3bffd7a96a621",
+        "operation": "procedure_pseudo_code",
+        "parameters": {
+          "procedure": "0x100281644"
+        }
+      },
+      "quality-native-transport-metadata.json": {
+        "evidence_id": "ev_dc1095c3a7534e3dddea1b4fa869e9035941294c1886eb6f98c85ceb7fc5cbe3",
+        "operation": "procedure_pseudo_code",
+        "parameters": {
+          "procedure": "0x100285134"
+        }
+      },
+      "quality-native-raw-downstream-A.json": {
+        "evidence_id": "ev_43e811d997fcef769830ac64e2a550b0f96b950731c90fbcff8da810bb7e4e0f",
+        "operation": "read_bytes",
+        "parameters": {
+          "address": "0x100545598",
+          "length": 48
+        }
+      },
+      "quality-native-render-factory-vtable.json": {
+        "evidence_id": "ev_8fbffae725edf164e0252867fc7d1a1cf26442a0a1669ea23231beab4c5c80b6",
+        "operation": "read_bytes",
+        "parameters": {
+          "address": "0x100546450",
+          "length": 160
+        }
+      },
+      "quality-native-raw-downstream-write.json": {
+        "evidence_id": "ev_849a4d19a0d0fcc406541c2649fd0ab60c1f71132969a5be468be580ee8f39db",
+        "operation": "procedure_pseudo_code",
+        "parameters": {
+          "procedure": "0x100275c68"
+        }
+      },
+      "quality-native-codec-wrapper-incoming.json": {
+        "evidence_id": "ev_2e44e2589248d4ef4c399955213ef5eda1dd6cc4ab91a4c90f5f6d89020b9e6a",
+        "operation": "procedure_references",
+        "parameters": {
+          "procedure": "0x100281ba8",
+          "direction": "incoming"
+        }
+      },
+      "quality-native-raw24-encoder.json": {
+        "evidence_id": "ev_9239fdafae84289a362480893ee2fcecfe0eda55d0912cbdcb065a75f1898399",
+        "operation": "procedure_pseudo_code",
+        "parameters": {
+          "procedure": "0x100297f2c"
+        }
+      },
+      "quality-native-codec-owner-constructor.json": {
+        "evidence_id": "ev_fa597078d3c7a226274ab09a82e3de015dafcee596181f0caf196b4a655419bc",
+        "operation": "procedure_pseudo_code",
+        "parameters": {
+          "procedure": "0x10024b7a4"
+        }
+      },
+      "quality-native-raw-downstream-C.json": {
+        "evidence_id": "ev_80de98d1dcc346cc207c88d60a437210c17a5bb9042d150afcd8dcc0e88f7a1a",
+        "operation": "read_bytes",
+        "parameters": {
+          "address": "0x100545908",
+          "length": 48
+        }
+      },
+      "quality-native-render-factory-setup.json": {
+        "evidence_id": "ev_050c87e71172d5c2e9401c9b2ea48cf56d2705ccd0029e0d7cd8c42b08292783",
+        "operation": "procedure_pseudo_code",
+        "parameters": {
+          "procedure": "0x1002a0a30"
+        }
+      },
+      "quality-native-render-mode-setter.json": {
+        "evidence_id": "ev_9297304df5e2844549ad4ad7d76b544997b44ea086913c475a5026211c93a528",
+        "operation": "procedure_pseudo_code",
+        "parameters": {
+          "procedure": "0x10029c064"
+        }
+      },
+      "quality-native-raw-downstream-B.json": {
+        "evidence_id": "ev_310569d461eca74aec9c441cf7bb2a7bd71d2e2c8bcda06ba16c5c8156affbba",
+        "operation": "read_bytes",
+        "parameters": {
+          "address": "0x100545750",
+          "length": 48
+        }
+      },
+      "quality-native-raw-transport-vtable.json": {
+        "evidence_id": "ev_8aaa6ad5345d29c36bc2bb890371b7edb79444cb5ac36cd9e460129b5c3350e1",
+        "operation": "read_bytes",
+        "parameters": {
+          "address": "0x1005462e0",
+          "length": 80
+        }
+      },
+      "quality-native-raw-downstream-flush.json": {
+        "evidence_id": "ev_cca2e8bad5707583355f21a57ad5ccf54f2f3ccc663eee91ae9499b17c160412",
+        "operation": "procedure_pseudo_code",
+        "parameters": {
+          "procedure": "0x10027bfb0"
+        }
+      },
+      "quality-native-render-factory-vtable-xrefs.json": {
+        "evidence_id": "ev_c2f7e97f890213d3b426df0cefa500fbfa35176477ed01ece9145b4cbcac9cb3",
+        "operation": "xrefs",
+        "parameters": {
+          "address": "0x100546490"
+        }
+      },
+      "quality-native-render-options.json": {
+        "evidence_id": "ev_ac42522baefff466020ba12affe2ae7169ac933c9f4843be454745f29d3557bd",
+        "operation": "procedure_pseudo_code",
+        "parameters": {
+          "procedure": "0x10029d1f0"
+        }
+      },
+      "quality-native-render-factory-constructor.json": {
+        "evidence_id": "ev_a002952ad900f64cf6055e51e63e5bf72865a904f0f92def4d206101a40ceb62",
+        "operation": "procedure_pseudo_code",
+        "parameters": {
+          "procedure": "0x100284b54"
+        }
+      },
+      "quality-native-render-factory-setup-owner.json": {
+        "evidence_id": "ev_0af5cd2dd4ec05455d28e684b8bad4f2dbb8535628ae743cfd32bf449bf84996",
+        "operation": "resolve_containing_procedure",
+        "parameters": {
+          "address": "0x1002a0bf4"
+        }
+      },
+      "lossless2-byte-rle-native.json": {
+        "evidence_id": "ev_58e0f221ce297bcb45cbbf175e27f352e34324163417d6464ab9899bbcaa65ab",
+        "role": "static observation; artifact filename is not an established semantic role"
+      },
+      "lossless2-modern-render-factory-vtable.json": {
+        "evidence_id": "ev_5bea2f43022ab9cfef5c35e523cdf82a77e0c6ba51742002285ce042133be0a2",
+        "role": "static observation; artifact filename is not an established semantic role"
+      },
+      "lossless2-modern-render-options-vtable.json": {
+        "evidence_id": "ev_f226105ce442272455f7213a9feb1c6d3bfd8b9d9a534108e42a71369bc6f4cb",
+        "role": "static observation; artifact filename is not an established semantic role"
+      },
+      "lossless2-modern-codec-create.json": {
+        "evidence_id": "ev_c0dc0ec3d15e50ddea2b86cfb2ac3c0d812660d900f869615cfac5b623c8c4f3",
+        "role": "static observation; artifact filename is not an established semantic role"
+      },
+      "lossless2-modern-codec-options.json": {
+        "evidence_id": "ev_e5e77fda2c72bd5eb01ea4999ca0f6daca7af5c7f63a1f229d72ea25c186661c",
+        "role": "static observation; artifact filename is not an established semantic role"
+      },
+      "lossless2-modern-render-pipeline.json": {
+        "evidence_id": "ev_a077cc3e5b725d01de19bdc59b0132cf3b7d9a5da7c9e5cb82231f2b8249120a",
+        "role": "static observation; artifact filename is not an established semantic role"
+      },
+      "lossless2-modern-render-configure.json": {
+        "evidence_id": "ev_9ad79918a64a2314781f5115a4f4ad2897aa0da7fd8fc889c87c94f61411d099",
+        "role": "static observation; artifact filename is not an established semantic role"
+      },
+      "lossless2-modern-render-object-vtable.json": {
+        "evidence_id": "ev_ca58dce8644dd50730ca2ab319395a8d5b462c7bf3937ce283d90187a436c540",
+        "role": "static observation; artifact filename is not an established semantic role"
+      },
+      "lossless2-modern-render-order.json": {
+        "evidence_id": "ev_fb700bd118b954b42d68f7cc99d698f8e49c8ffeb4d4e09454517c17482d1696",
+        "role": "static observation; artifact filename is not an established semantic role"
+      },
+      "lossless2-modern-render-submit.json": {
+        "evidence_id": "ev_a9d3efefab7131a55e853bc6c8ba063b20b2c50c5d2438bea6fa74d3777e2cbf",
+        "role": "static observation; artifact filename is not an established semantic role"
+      },
+      "lossless2-modern-format-selector.json": {
+        "evidence_id": "ev_c892526be9178f1bdc3609731c8519ddf767c01e61809a6b9b33d93e503e8c9f",
+        "role": "static observation; artifact filename is not an established semantic role"
+      },
+      "lossless2-protocol3-owner-factory-vtable.json": {
+        "evidence_id": "ev_6772ceff4181eaf14b116996fd834e14a2d213033ffc31f23e23ec19a8070886",
+        "role": "factory argument provenance; codec compatibility not established"
+      },
+      "lossless2-protocol3-owner-render-create.json": {
+        "evidence_id": "ev_9bc5951f45b7db232bb29a468f104cccc88a2c2c06d650d8be5cea8c64b7ff9f",
+        "role": "factory argument provenance; codec compatibility not established"
+      },
+      "lossless2-actual-factory-constructor.json": {
+        "evidence_id": "ev_90796dfcdd5a3feca7a1a48e4971fe037dbe59aaca0195d1df89cf9c5ae71343",
+        "role": "factory argument provenance; codec compatibility not established"
+      },
+      "lossless2-actual-factory-vtable.json": {
+        "evidence_id": "ev_80f7eeb08fd80119f1dbff59ba2ac9586145a6b30e17070c92e031a8e654c7b4",
+        "role": "factory argument provenance; codec compatibility not established"
+      },
+      "lossless2-actual-render-create.json": {
+        "evidence_id": "ev_2b0f30f3ea350ae8399194d4bc8796db11566e660bf6da5520b725e954210040",
+        "role": "factory argument provenance; codec compatibility not established"
+      }
+    },
+    "notes": [
+      "AF60 raw bytecopy does not establish Ridge compatibility orRGB24",
+      "Firmwarepayloadopaque, decodeCPUandalgorithmunknown",
+      "Native4Kdetail cannotberecoveredfrom1440pscaling bylosslesscompression",
+      "Saved1440p120configuration andlayoutunchanged; driverstopped",
+      "Default balanced table unchanged; experimental chroma-detail separately configures matching encoder and decoder"
+    ],
+    "goal_complete": false,
+    "live_state": {
+      "dock_detected": true,
+      "registry_id": 4298423817,
+      "current_source_id": 83,
+      "codec_profile": "chroma-detail",
+      "driver_running": true,
+      "usb_completions_observed": true,
+      "user_quality_confirmation": "Native4K60 clearly sharper; motion acceptable",
+      "first_startup_failure": "0x16/0x2e counter125 authenticated reply timeout before decoderarm",
+      "failed_start_unreaped_transfers": 0,
+      "physical_capture_dimensions": [
+        3840,
+        2160
+      ],
+      "physical_refresh_hz": 60,
+      "logical_dimensions": [
+        2304,
+        1296
+      ],
+      "backing_dimensions": [
+        4608,
+        2592
+      ],
+      "observation_scope": "Historical 2026-10-16 pre-menu-manager handoff snapshot; not an automatically refreshed live status"
+    },
+    "validation": {
+      "tests_passed": 201,
+      "live_tests_ignored": 2,
+      "clippy": "passed",
+      "fmt": "passed",
+      "diagnostic_release": "passed",
+      "quantizer_scalar_cases": 4178048,
+      "raw_rle_focused_tests": 10,
+      "byte_codec_diagnostic_release": "passed: raw/RLE/adaptive exact on synthetic flat/alternating/mixed"
+    },
+    "quantizer_benchmark": {
+      "before": {
+        "warm_median_ms": 5.583,
+        "warm_p95_ms": 6.685,
+        "wall_seconds": 0.45,
+        "user_seconds": 2.17,
+        "system_seconds": 0.03,
+        "peak_rss_bytes": 60735488
+      },
+      "after": {
+        "warm_median_ms": 4.637,
+        "warm_p95_ms": 5.254,
+        "wall_seconds": 0.4,
+        "user_seconds": 1.8,
+        "system_seconds": 0.03,
+        "peak_rss_bytes": 60751872
+      }
+    },
+    "benchmark_scope": "3 alternating paired standalone processes; each 60 warm samples, 2560x1440 desktop full motion; live driver may remain running; no isolated-machine or agent token measurement",
+    "legacy_route_findings": "lossless2-legacy-route-findings.json: metadata top bits classify none/Micro/FPGA/ASIC, not Ridge generation; legacy C0/06 historical STALL lacks raw identity/auth evidence",
+    "offline_byte_codec": {
+      "module": "displaylink::codec::raw_bytes",
+      "native_raw_procedure": "0x100297f2c",
+      "native_rle_procedure": "0x1002984d0",
+      "address_space_bytes": 16777216,
+      "command_expanded_max_bytes": 256,
+      "adaptive_policy": "RLE only if pair payload strictly smaller than raw; ties raw",
+      "decoder": "two-pass bounded mixed AF60/AF61 contiguous stream; preallocation validation",
+      "rgb_layout_verified": false,
+      "ridge_hardware_compatible": null,
+      "enabled_in_driver": false,
+      "fixture_sizes_4096_bytes": {
+        "flat": {
+          "raw": 4192,
+          "rle": 128,
+          "adaptive": 128
+        },
+        "alternating": {
+          "raw": 4192,
+          "rle": 8288,
+          "adaptive": 4192
+        },
+        "mixed": {
+          "raw": 4192,
+          "rle": 4208,
+          "adaptive": 2160
+        }
+      }
+    },
+    "online_research": "docs/compression-research.md",
+    "offline_quantization_study": {
+      "artifact": "quantization-bounded-study.json",
+      "model_matches_current_fixture_records": 20,
+      "production_table_changed": false,
+      "candidate": "chroma_half; luma unchanged",
+      "noise_strips_each": 64,
+      "contrast_strips_each": 64,
+      "largest_candidate_modeled_strip_bytes": 3866,
+      "noise_mean_mae_current": 3.0221761067708335,
+      "noise_mean_mae_candidate": 1.5788675944010417,
+      "coefficient_overflow_observed": false,
+      "universal_size_bound_proven": false,
+      "firmware_table_acceptance_verified": false,
+      "lossless": false
+    }
+  },
+  "codec_profile_experiment": {
+    "profile_owner": "crates/dockcap-codec/src/profile.rs",
+    "lab_crate": "crates/dockcap-lab",
+    "default": "balanced",
+    "candidate": "chroma-detail",
+    "immutable_stream_profile": true,
+    "lossless": false,
+    "fidelity_artifact": "lab-codec-compare.jsonl",
+    "paired_cpu_artifact": "lab-profile-frame-paired.json",
+    "paired_median_ms": [
+      4.455,
+      4.48
+    ],
+    "paired_frame_bytes": [
+      2698064,
+      3009168
+    ],
+    "live_log": "rust-live-chroma-detail-120-retry.log",
+    "physical_quality_verified": true,
+    "publication": "source refactor only; no commit or public push; vendor artifacts excluded",
+    "physical_quality_result": "User reports visible and smooth, quality about the same and passable",
+    "selected_as_winner": false,
+    "hardware_applies_intended_quantizers_verified": false,
+    "next_comparison": "none requested; keep accepted native4K60 session running",
+    "current_comparison": {
+      "user_authorized": true,
+      "mode": "native3840x2160@60",
+      "same_profile": "chroma-detail",
+      "same_logical_size": [
+        2304,
+        1296
+      ],
+      "saved_layout_restored": true,
+      "usb_completions_observed": true,
+      "user_visual_confirmation": "Clearly sharper; motion acceptable",
+      "previous_source82_shutdown": "clean acknowledged; fresh capture absence confirmed",
+      "live_log": "rust-live-chroma-detail-4k60.log",
+      "accepted_as_preferred_setup": true
+    },
+    "preferred_tested_setup": {
+      "transport": [
+        3840,
+        2160
+      ],
+      "refresh_hz": 60,
+      "capture_cap_fps": 60,
+      "profile": "chroma-detail",
+      "updates": "damage",
+      "logical": [
+        2304,
+        1296
+      ],
+      "backing": [
+        4608,
+        2592
+      ],
+      "source_id": 83,
+      "saved_arrangement_preserved": true,
+      "scope": "Tested setup recipe; generic CLI default remains balanced. Subsequent menu-manager implementation and verification limits are recorded separately."
+    }
+  },
+  "native_menu_manager": {
+    "date": "2026-10-16",
+    "scope": "Source implementation, offline/fake-child tests, paused launch and separately reported preserved CLI session; no managed hardware handoff yet",
+    "implementation": {
+      "manager_crate": "crates/dockcap-manager",
+      "native_ui_crate": "crates/dockcap-menubar",
+      "ui": "Native AppKit through Rust bindings; no Swift or Objective-C implementation source",
+      "while_app_open_only": true,
+      "login_item_installed": false,
+      "launch_agent_installed": false,
+      "supported_usb_identity": {
+        "vid": "17e9",
+        "pid": "6013",
+        "connector": 1,
+        "identity": "Persisted nonempty stable serial; fresh registry ID on each admission"
+      },
+      "recipe": {
+        "default_mode": "Native4k60",
+        "alternative_mode": "Smooth1440p120",
+        "logical_width": 2304,
+        "codec_profile": "chroma-detail",
+        "updates": "damage"
+      },
+      "selection": "Refuse new admission on ambiguous/missing/mismatched identity. Discovery failure and ambiguous identity do not stop an already owned driver.",
+      "settings": {
+        "path": "~/Library/Application Support/Dock Capture/manager/settings.json",
+        "max_bytes": 4096,
+        "version": 1,
+        "fields": [
+          "dock_serial",
+          "preferred_mode"
+        ],
+        "atomic_replace": true,
+        "backup": true
+      },
+      "logging": {
+        "path": "~/Library/Application Support/Dock Capture/manager/driver.log",
+        "files": 2,
+        "max_bytes_each": 2097152,
+        "stdout": "Shared versioned JSONL lifecycle contract, 1024-byte line bound; latest state only",
+        "stderr": "Fixed-size draining and rotating disk logs; log failure does not stop draining"
+      },
+      "readiness": "DriverEvent Ready after first USB-completed captured update; neither process spawn nor human log matching establishes readiness or panel scanout",
+      "ownership": {
+        "child_handle_not_pid": true,
+        "one_child_until_reaped_and_readers_joined": true,
+        "graceful_stop_seconds": 15,
+        "explicit_shutdown_bound_seconds": 17,
+        "terminal_cleanup_slots": 1,
+        "terminal_reaper_workers_max": 1,
+        "cleanup_failure": "Retain child/readers/discovery and held locks for retry; permanent native failure can retain resources until process teardown",
+        "managed_stdin_eof": "Requests graceful driver cleanup"
+      },
+      "latency_limit": "Discovery/polling avoid blocking waits; settings fsync and initial process spawn still incur caller-thread OS latency"
+    },
+    "validation": {
+      "workspace_tests_before_activation_policy_fix": {
+        "passed": 219,
+        "interactive_ignored": 2,
+        "clippy_all_targets_warnings_denied": "passed"
+      },
+      "after_activation_policy_fix": {
+        "native_menu_tests_passed": 4,
+        "native_all_target_clippy_warnings_denied": "passed",
+        "workspace_fmt_check": "passed",
+        "bundle_codesign_verify_deep_strict": "passed",
+        "full_workspace_tests_rerun": false
+      },
+      "manager_focused_tests_passed": 12,
+      "fake_process_scope": [
+        "Serial ambiguity/unknowns",
+        "Unknown discovery preserves active child",
+        "Disappear/replug selection",
+        "Graceful stop and forced deadline reap",
+        "Unexpected exit and cleanup retry",
+        "Versioned bounded readiness parsing",
+        "Log rotation and singleton guard",
+        "Atomic settings failure and mode persistence",
+        "Drop joins and fixed terminal cleanup ownership"
+      ]
+    },
+    "paused_launch_checkpoint": {
+      "bundle": "dist/Dock Capture.app",
+      "reported_pid": 46372,
+      "paused": true,
+      "managed_driver_started": false,
+      "ui_interaction_verified": false,
+      "ui_inspection_limit": "Custom-app computer-use timeouts and all-white Finder screenshot prevented automated UI inspection; user subsequently confirmed DC status item visible. Menu actions remain unverified.",
+      "physical_reconnect_verified": false,
+      "sleep_wake_verified": false,
+      "long_native_session_verified": false,
+      "preserved_existing_cli": {
+        "reported_pid": 17915,
+        "source_id": 83,
+        "mode": "4K60",
+        "running_at_checkpoint": true,
+        "ownership": "Pre-existing independent CLI, not menu-managed; working panel is not new manager proof"
+      },
+      "provenance": "Parent investigation session observations; these process values are dated snapshots, not a current system query",
+      "status_item_visible_user_confirmed": true
+    },
+    "handoff_checkpoint": {
+      "previous_source_id": 83,
+      "previous_cli_exit_code": 0,
+      "dock_shutdown_acknowledged": true,
+      "fresh_inventory_source_absence": true,
+      "unreadable_frames": 0,
+      "sink_errors": 0,
+      "panics": 0,
+      "user_instruction": "Click DC then Start",
+      "managed_startup_observed": false,
+      "scope": "Dated parent-session observation; user confirmed status item visibility only. Hardware reconnect remains unverified."
+    }
+  },
+  "frame_record_allocation_reuse": {
+    "date": "2026-10-16",
+    "scope": "Equivalent completed offline chroma-detail encoder/mock-completion workloads; non-isolated process measurements; excludes real USB and native capture allocations",
+    "change": "Reuse frame-record body capacity and emit wire record directly into reserved output instead of allocating a temporary envelope per record",
+    "workload": {
+      "cycles": 60,
+      "updates": 9000,
+      "overlapping_refreshes": 8460,
+      "full_motion_refreshes": 900,
+      "abandoned_refreshes": 540,
+      "geometry_rejection_reset_pairs": 180,
+      "checksum_both": 51478711380
+    },
+    "before": {
+      "allocation_calls": 6271994,
+      "peak_tracked_rust_heap_bytes": 68173058,
+      "retained_warm_additional_bytes": 0,
+      "retained_warm_additional_blocks": 0,
+      "cold_retained_bytes": 112,
+      "cold_retained_blocks": 2,
+      "wall_seconds": 19.65,
+      "user_cpu_seconds": 37.4,
+      "system_cpu_seconds": 0.6,
+      "peak_rss_bytes": 88915968
+    },
+    "after": {
+      "allocation_calls": 4996769,
+      "peak_tracked_rust_heap_bytes": 68169838,
+      "retained_warm_additional_bytes": 0,
+      "retained_warm_additional_blocks": 0,
+      "cold_retained_bytes": 112,
+      "cold_retained_blocks": 2,
+      "wall_seconds": 20.27,
+      "user_cpu_seconds": 38.25,
+      "system_cpu_seconds": 0.79,
+      "peak_rss_bytes": 88981504
+    },
+    "allocation_call_reduction_percent": 20.332,
+    "interpretation": "20.3 percent fewer allocation/reallocation calls with equal checksum and zero added warmed bytes/blocks; cold 112 bytes/2 blocks remain unattributed. No speed or process-memory-footprint gain established; wall/CPU/RSS were slightly higher.",
+    "evidence_files": [
+      "session-memory-detail-soak-60.json",
+      "session-memory-detail-soak-60-time.log",
+      "session-memory-record-opt-soak-60.json",
+      "session-memory-record-opt-soak-60.time"
+    ]
+  },
+  "rustdisplay_branding": {
+    "date": "2026-10-16",
+    "name": "RustDisplay",
+    "native_menu_label": "RD",
+    "source_assets": [
+      "assets/brand/rustdisplay-wordmark.svg",
+      "assets/brand/rustdisplay-icon.svg"
+    ],
+    "brand_guide": "docs/brand.md",
+    "app_bundle": "dist/RustDisplay.app",
+    "license": "MIT",
+    "legacy_bundle_id_and_storage_preserved": true,
+    "renamed_app_launched_paused": true,
+    "menu_visibility_confirmation_pending": true,
+    "publication": "local source and ad-hoc signed app only; no public push or release"
+  },
+  "native_menu_permission_handoff": {
+    "date": "2026-10-16",
+    "observed_failure": "Screen Recording access is not granted in menu application context; child exits before dock claim",
+    "new_menu_start_gate": "read-only permission preflight; denied access leaves manager disabled and shows actionable message",
+    "old_menu_quit_confirmed": true,
+    "working_output_restored_by": "standalone Rust CLI",
+    "current_source_id": 84,
+    "current_driver_pid": 56766,
+    "current_exec_session": 21534,
+    "physical_output_user_confirmation": "now its working",
+    "mode": "3840x2160@60; logical2304x1296; chroma-detail; damage",
+    "saved_positions_freshly_verified": [
+      [
+        1,
+        0,
+        0
+      ],
+      [
+        3,
+        1512,
+        0
+      ],
+      [
+        84,
+        -2304,
+        -509
+      ]
+    ],
+    "managed_startup_verified": false,
+    "physical_reconnect_verified": false
+  },
+  "independent_benchmark": {
+    "date": "2026-10-16",
+    "protocol": "docs/benchmarks.md",
+    "rust_recorder": "crates/dockcap-lab/src/bin/performance_bench.rs",
+    "native_measurement_owner": "crates/dockcap-lab/src/performance/native.rs",
+    "schema_version": 2,
+    "cpu_clock": "raw Mach ticks plus explicit timebase; independent getrusage unit cross-check",
+    "checks": {
+      "workspace_tests_passed": 225,
+      "interactive_tests_ignored": 2,
+      "workspace_all_target_clippy": "passed",
+      "process_exit_partial_evidence": "public CLI selected owned sleep probe: expected exit1, complete=false, No such process reason, 2samples retained",
+      "mismatched_real_runs": "comparison refused as expected"
+    },
+    "observations": [
+      {
+        "driver": "rustdisplay",
+        "case": "native4k60 logical2304x1296 backing4608x2592",
+        "artifact": "benchmark-rustdisplay-motion-4k60-02.json",
+        "seconds": 60.008329209,
+        "main_process_cpu_seconds": 175.180650791,
+        "main_process_cpu_percent_one_core": 291.9272259370397,
+        "sampled_peak_main_process_footprint_bytes": 60621640
+      },
+      {
+        "driver": "DisplayLink Manager17.0.24",
+        "case": "native4k60 logical1920x1080 backing3840x2160",
+        "artifact": "benchmark-displaylink-motion-4k60-hidpi1920-01.json",
+        "seconds": 60.010845959,
+        "main_process_cpu_seconds": 5.818279583,
+        "main_process_cpu_percent_one_core": 9.695380043425992,
+        "sampled_peak_main_process_footprint_bytes": 364364928
+      }
+    ],
+    "head_to_head_valid": "initial three-display pair rejected; later TV-only main-process inputs match, one repeat only",
+    "confounds": [
+      "different TV logical/backing size",
+      "Acer165Hz under Rust vs60Hz under DisplayLink",
+      "one repeat only",
+      "background apps/power/HDR not independently controlled",
+      "selected main processes, not whole-family/system cost"
+    ],
+    "physical_visibility": "user confirmed gradient on TV for each initial driver trial",
+    "unmeasured": [
+      "physical FPS",
+      "input-to-photon latency",
+      "panel colour fidelity",
+      "energy"
+    ],
+    "invalidated_cpu_artifacts": [
+      "benchmark-rustdisplay-uncontrolled-4k60-01.json",
+      "benchmark-rustdisplay-motion-4k60-01.json"
+    ],
+    "current_restore": {
+      "rust_source_id": 93,
+      "mode": "native4k60 logical2304x1296 backing4608x2592",
+      "owned_exec_session": 20034,
+      "fresh_positions": [
+        [
+          1,
+          0,
+          0
+        ],
+        [
+          3,
+          1512,
+          0
+        ],
+        [
+          93,
+          -2304,
+          -509
+        ]
+      ],
+      "Acer": "user reconnected; freshly detected as display3 at 1920x1080@165Hz",
+      "three_display_layout_verified_after_last_pair": true
+    },
+    "next": "Restoration verified; further benchmark coverage requires repeated/counterbalanced runs, system scopes and panel instruments",
+    "matched_tv_only": {
+      "accepted_by_comparator": true,
+      "conditions": {
+        "case": "tv-only-native4k60-hidpi1920",
+        "workload": "motion-probe-motion-sha256:e774e774c0ddacabe2a6643deb4c07b40bbfd95d563e2413a570f8b757ad71ed",
+        "hardware_and_environment": "Dell17e9:6013 M28U same USB/output; Acer disconnected; AC/HDR/background apps not independently verified",
+        "process_scope": "main-driver-process-only",
+        "host_model": "Mac16,8",
+        "os_build": "25G76",
+        "transport_mode_user_declared": "3840x2160@60",
+        "logical_size": [
+          1920.0,
+          1080.0
+        ],
+        "backing_pixels": [
+          3840,
+          2160
+        ],
+        "os_refresh_hz": 60.0,
+        "display_count": 2,
+        "other_displays": [
+          {
+            "builtin": true,
+            "vendor": 1552,
+            "model": 41054,
+            "logical_size": [
+              1512.0,
+              982.0
+            ],
+            "backing_pixels": [
+              3024,
+              1964
+            ],
+            "refresh_hz": 120.0,
+            "mirrored": false
+          }
+        ],
+        "requested_seconds": 60,
+        "interval_ms": 1000
+      },
+      "artifacts": [
+        "benchmark-tv-only-rust-motion-01.json",
+        "benchmark-tv-only-displaylink-motion-01.json",
+        "benchmark-tv-only-comparison.md"
+      ],
+      "repeat_count_per_driver": 1,
+      "order": [
+        "rustdisplay",
+        "displaylink"
+      ],
+      "warmup_seconds": 30,
+      "scope": "selected main process only; helpers, Rust menu, renderer, WindowServer excluded",
+      "rust": {
+        "cpu_percent_one_core": 291.88457836215446,
+        "cpu_seconds": 175.147,
+        "sampled_peak_rss_bytes": 176553984,
+        "sampled_peak_footprint_bytes": 62128944
+      },
+      "displaylink": {
+        "cpu_percent_one_core": 27.35495348586536,
+        "cpu_seconds": 16.413917,
+        "sampled_peak_rss_bytes": 206962688,
+        "sampled_peak_footprint_bytes": 325616840
+      },
+      "overall_winner": null,
+      "limitations": [
+        "one non-counterbalanced repeat",
+        "no whole-system/helper measurements",
+        "physical FPS/latency/panel fidelity/energy unmeasured",
+        "power/HDR/background/thermal state not independently controlled"
+      ],
+      "user_visibility_confirmation": "initial three-display gradient trials confirmed; user also confirmed motion visible on TV during the TV-only DisplayLink pass",
+      "restore": "preferred Rust mode running as source93; Acer reconnected and all three saved positions freshly verified without restarting or manually arranging displays"
+    }
+  },
+  "portable_codec_boundary": {
+    "crate": "crates/dockcap-codec",
+    "driver_api": "dockcap::displaylink::codec re-exports the same crate",
+    "lab_imports": "dockcap_codec directly",
+    "implementation": "Rust; unsafe forbidden in codec crate; std + thiserror, no native-framework/capture/USB dependencies",
+    "source_publication": false,
+    "windows_desktop_driver_implemented": false,
+    "linux_desktop_driver_implemented": false,
+    "hosted_codec_ci": {
+      "configured_platforms": [
+        "Linux",
+        "macOS",
+        "Windows"
+      ],
+      "executed": false
+    },
+    "local_validation": {
+      "host": "aarch64-apple-darwin",
+      "workspace_tests_passed": 225,
+      "interactive_tests_ignored": 2,
+      "standalone_codec_tests_passed": 28,
+      "clippy_workspace_all_targets_warnings_denied": true,
+      "format_check": true,
+      "deterministic_lab_records_unchanged": 63,
+      "byte_fidelity_output_unchanged": true
+    },
+    "cpu_preparation_comparison": "codec-extraction-paired-preparation.json; 3 alternating paired 4K full-motion runs, 60 warm frames each; warm median11.340→11.364ms, no CPU or memory improvement claimed",
+    "hardware": "existing PID27896 source93 remains active; fresh three-display inventory matches original positions; driver not restarted for source refactor",
+    "decoder_compatibility_investigation": "docs/decoder-compatibility.md; native head-group routing is not evidence of an alternative codec or lossless receiver support",
+    "decoder_analysis_followup": {
+      "fresh_derived_results": false,
+      "reason": "REA opened exact artifact; Ghidra analysis did not complete within approximately five minutes; queued reads/decompilations produced no normalized results",
+      "retained_findings": "existing exact artifact evidence plus machine-code head-ID/set/routing trace",
+      "cleanup": "owned analysis process group verified absent; owned temporary project removed",
+      "status_artifact": "compat3-analysis-status.json"
+    }
+  },
+  "encoder_optimization_2026_10_16": {
+    "implementation": [
+      "direct wire-order Haar bands",
+      "compile-time exact coefficient codebooks",
+      "borrowed-row cache comparison",
+      "bounded owned Rayon1.12 pool with explicit joins",
+      "output recycling only after matching token acknowledgement"
+    ],
+    "primary_report": "docs/encoder-performance.md",
+    "paired_artifact": "encoder-optimized-final-v2-pairs.json",
+    "offline_summary": {
+      "desktop-full": {
+        "before": {
+          "first_ms": 11.967,
+          "warm_median_ms": 10.482,
+          "warm_p95_ms": 11.447,
+          "cpu_seconds": 7.92,
+          "wall_seconds": 1.72,
+          "peak_rss_bytes": 430800896
+        },
+        "after": {
+          "first_ms": 8.438,
+          "warm_median_ms": 6.735,
+          "warm_p95_ms": 7.553,
+          "cpu_seconds": 6.1,
+          "wall_seconds": 1.25,
+          "peak_rss_bytes": 104824832
+        }
+      },
+      "noise-full": {
+        "before": {
+          "first_ms": 20.735,
+          "warm_median_ms": 19.388,
+          "warm_p95_ms": 24.777,
+          "cpu_seconds": 6.94,
+          "wall_seconds": 1.54,
+          "peak_rss_bytes": 1781432320
+        },
+        "after": {
+          "first_ms": 17.126,
+          "warm_median_ms": 13.09,
+          "warm_p95_ms": 15.106,
+          "cpu_seconds": 5.180000000000001,
+          "wall_seconds": 1.07,
+          "peak_rss_bytes": 147488768
+        }
+      },
+      "desktop-region": {
+        "before": {
+          "first_ms": 19.004,
+          "warm_median_ms": 4.7,
+          "warm_p95_ms": 6.593,
+          "cpu_seconds": 0.7100000000000001,
+          "wall_seconds": 0.66,
+          "peak_rss_bytes": 96075776
+        },
+        "after": {
+          "first_ms": 9.867,
+          "warm_median_ms": 3.779,
+          "warm_p95_ms": 7.887,
+          "cpu_seconds": 0.6,
+          "wall_seconds": 0.63,
+          "peak_rss_bytes": 95862784
+        }
+      },
+      "desktop-static": {
+        "before": {
+          "first_ms": 61.251,
+          "warm_median_ms": 3.384,
+          "warm_p95_ms": 4.731,
+          "cpu_seconds": 0.49,
+          "wall_seconds": 0.51,
+          "peak_rss_bytes": 94437376
+        },
+        "after": {
+          "first_ms": 47.281,
+          "warm_median_ms": 3.339,
+          "warm_p95_ms": 3.779,
+          "cpu_seconds": 0.46,
+          "wall_seconds": 0.47,
+          "peak_rss_bytes": 94388224
+        }
+      }
+    },
+    "longer_region_followup": {
+      "before": {
+        "first_ms": 12.08,
+        "warm_median_ms": 3.972,
+        "warm_p95_ms": 4.435,
+        "warm_p99_ms": 4.683,
+        "cpu_seconds": 2.57,
+        "wall_seconds": 2.52,
+        "peak_rss_bytes": 96288768
+      },
+      "after": {
+        "first_ms": 8.832,
+        "warm_median_ms": 3.254,
+        "warm_p95_ms": 3.696,
+        "warm_p99_ms": 4.507,
+        "cpu_seconds": 2.1399999999999997,
+        "wall_seconds": 2.11,
+        "peak_rss_bytes": 95911936
+      }
+    },
+    "scope": "Offline complete 4K frame preparation; 3 alternating paired completed processes per case. Process costs include fixture generation, source mutation and teardown; no child processes, worker threads included. Per-frame timers exclude fixture mutation, deallocation, capture and USB. Same chroma-detail profile and inputs. Existing live preferred driver left running; non-isolated machine. No physical FPS, energy or whole-system comparison.",
+    "hosted_platform_verification": false,
+    "tests": {
+      "passed": 230,
+      "interactive_ignored": 2,
+      "clippy_workspace_all_targets_warnings_denied": true,
+      "fmt": true,
+      "deterministic_fidelity_records_unchanged": 63,
+      "coefficient_inputs_checked": 130566
+    },
+    "soak": {
+      "balanced": {
+        "profile": "balanced",
+        "experimental": false,
+        "cycles": 12,
+        "warmup_cycles": 1,
+        "warmup_retained_rust_bytes": 72952,
+        "warmup_retained_rust_blocks": 38,
+        "updates": 1800,
+        "checksum": 9983540856,
+        "overlapping_refreshes": 1692,
+        "full_motion_refreshes": 180,
+        "abandoned_refreshes": 108,
+        "geometry_rejections": 36,
+        "geometry_keyframes": 36,
+        "pending_owner_drops": 12,
+        "elapsed_seconds": 2.674351,
+        "allocation_calls": 983654,
+        "baseline_rust_bytes": 73564,
+        "peak_rust_heap_bytes": 68151948,
+        "remaining_rust_bytes": 0,
+        "remaining_rust_blocks": 0,
+        "scope": "isolated encoder and mock completion ownership Rust heap after reported warmup; production worker scheduling retained; excludes USB, native allocations and RSS"
+      },
+      "chroma-detail": {
+        "profile": "chroma-detail",
+        "experimental": true,
+        "cycles": 12,
+        "warmup_cycles": 1,
+        "warmup_retained_rust_bytes": 72952,
+        "warmup_retained_rust_blocks": 38,
+        "updates": 1800,
+        "checksum": 10295742276,
+        "overlapping_refreshes": 1692,
+        "full_motion_refreshes": 180,
+        "abandoned_refreshes": 108,
+        "geometry_rejections": 36,
+        "geometry_keyframes": 36,
+        "pending_owner_drops": 12,
+        "elapsed_seconds": 2.656298,
+        "allocation_calls": 983699,
+        "baseline_rust_bytes": 73564,
+        "peak_rust_heap_bytes": 68164638,
+        "remaining_rust_bytes": 0,
+        "remaining_rust_blocks": 0,
+        "scope": "isolated encoder and mock completion ownership Rust heap after reported warmup; production worker scheduling retained; excludes USB, native allocations and RSS"
+      }
+    },
+    "optimized_cli_sha256": "44ce99d1620f3163ac93a66e8606371b46aa3ba2d58bea1bd6e2202ace936086",
+    "applied_to_live_session": false,
+    "live_cpu_after_optimization": null,
+    "live_session": "Original owned CLI PID27896/source93 retained without restart; fresh three-display inventory matches saved positions",
+    "limits": [
+      "offline encoder workload excludes capture and USB",
+      "3 pairs per case on non-isolated machine",
+      "no new matched vendor comparison",
+      "no hours-long native leak guarantee",
+      "cold initialization retained72952 Rust bytes/38blocks not fully attributed",
+      "no new codec or lossless mode"
+    ],
+    "profile_after": "encoder-profile-after.sample.txt;5s at1ms;wait samples are not CPU work, and raw counts are not directly compared to8s baseline"
+  },
+  "encoder_simd_optimization_2026_10_16": {
+    "primary_report": "docs/encoder-performance.md",
+    "research_review": "docs/encoder-research.md",
+    "implementation": [
+      "eight independent blocks per wide0.7.33 i16x8 transform",
+      "bounded SIMD quantization and last-nonzero detection",
+      "transpose to contiguous 16-bit private coefficients",
+      "three exact AC tokens per at-most60-bit accumulator append",
+      "compile-time 10/10/9 AC ceilings"
+    ],
+    "paired_artifact": "encoder-simd-final-pairs.json",
+    "offline_summary": {
+      "desktop-full": {
+        "original": {
+          "first_ms": 11.596,
+          "warm_median_ms": 10.112,
+          "warm_p95_ms": 10.994,
+          "warm_p99_ms": 11.867,
+          "cpu_seconds": 7.7,
+          "wall_seconds": 1.66,
+          "peak_rss_bytes": 430817280
+        },
+        "pass1": {
+          "first_ms": 8.621,
+          "warm_median_ms": 6.438,
+          "warm_p95_ms": 6.881,
+          "warm_p99_ms": 7.443,
+          "cpu_seconds": 5.9,
+          "wall_seconds": 1.21,
+          "peak_rss_bytes": 100859904
+        },
+        "simd": {
+          "first_ms": 6.554,
+          "warm_median_ms": 4.644,
+          "warm_p95_ms": 5.136,
+          "warm_p99_ms": 5.512,
+          "cpu_seconds": 4.24,
+          "wall_seconds": 0.99,
+          "peak_rss_bytes": 101089280
+        },
+        "cumulative_cpu_reduction_pct": 44.935064935064936
+      },
+      "noise-full": {
+        "original": {
+          "first_ms": 19.749,
+          "warm_median_ms": 18.104,
+          "warm_p95_ms": 22.575,
+          "warm_p99_ms": 28.916,
+          "cpu_seconds": 6.67,
+          "wall_seconds": 1.44,
+          "peak_rss_bytes": 1899216896
+        },
+        "pass1": {
+          "first_ms": 16.492,
+          "warm_median_ms": 12.35,
+          "warm_p95_ms": 14.02,
+          "warm_p99_ms": 15.858,
+          "cpu_seconds": 4.96,
+          "wall_seconds": 1.02,
+          "peak_rss_bytes": 145113088
+        },
+        "simd": {
+          "first_ms": 12.901,
+          "warm_median_ms": 9.087,
+          "warm_p95_ms": 9.702,
+          "warm_p99_ms": 10.479,
+          "cpu_seconds": 3.4,
+          "wall_seconds": 0.82,
+          "peak_rss_bytes": 146685952
+        },
+        "cumulative_cpu_reduction_pct": 49.02548725637181
+      },
+      "desktop-region": {
+        "original": {
+          "first_ms": 11.877,
+          "warm_median_ms": 3.851,
+          "warm_p95_ms": 4.32,
+          "warm_p99_ms": 4.673,
+          "cpu_seconds": 2.5,
+          "wall_seconds": 2.45,
+          "peak_rss_bytes": 96092160
+        },
+        "pass1": {
+          "first_ms": 7.944,
+          "warm_median_ms": 3.077,
+          "warm_p95_ms": 3.294,
+          "warm_p99_ms": 3.59,
+          "cpu_seconds": 2.0,
+          "wall_seconds": 1.96,
+          "peak_rss_bytes": 95928320
+        },
+        "simd": {
+          "first_ms": 6.413,
+          "warm_median_ms": 2.839,
+          "warm_p95_ms": 3.085,
+          "warm_p99_ms": 3.312,
+          "cpu_seconds": 1.86,
+          "wall_seconds": 1.84,
+          "peak_rss_bytes": 95846400
+        },
+        "cumulative_cpu_reduction_pct": 25.6
+      },
+      "desktop-static": {
+        "original": {
+          "first_ms": 56.393,
+          "warm_median_ms": 3.145,
+          "warm_p95_ms": 3.496,
+          "warm_p99_ms": 3.697,
+          "cpu_seconds": 0.44,
+          "wall_seconds": 0.45,
+          "peak_rss_bytes": 94420992
+        },
+        "pass1": {
+          "first_ms": 43.553,
+          "warm_median_ms": 3.119,
+          "warm_p95_ms": 3.272,
+          "warm_p99_ms": 3.732,
+          "cpu_seconds": 0.43,
+          "wall_seconds": 0.43,
+          "peak_rss_bytes": 94388224
+        },
+        "simd": {
+          "first_ms": 31.31,
+          "warm_median_ms": 3.084,
+          "warm_p95_ms": 3.186,
+          "warm_p99_ms": 4.316,
+          "cpu_seconds": 0.41000000000000003,
+          "wall_seconds": 0.42,
+          "peak_rss_bytes": 94371840
+        },
+        "cumulative_cpu_reduction_pct": 6.818181818181812
+      }
+    },
+    "validation": {
+      "workspace_passed": 233,
+      "interactive_ignored": 2,
+      "clippy": "workspace all-targets -D warnings passed",
+      "format": "passed",
+      "stable_lab_records_match": 63,
+      "complete_simd_scalar_strip_cases_per_profile": 192,
+      "soaks": {
+        "balanced": {
+          "profile": "balanced",
+          "experimental": false,
+          "cycles": 12,
+          "warmup_cycles": 1,
+          "warmup_retained_rust_bytes": 72952,
+          "warmup_retained_rust_blocks": 38,
+          "updates": 1800,
+          "checksum": 9983540856,
+          "overlapping_refreshes": 1692,
+          "full_motion_refreshes": 180,
+          "abandoned_refreshes": 108,
+          "geometry_rejections": 36,
+          "geometry_keyframes": 36,
+          "pending_owner_drops": 12,
+          "elapsed_seconds": 2.383803,
+          "allocation_calls": 983655,
+          "baseline_rust_bytes": 73564,
+          "peak_rust_heap_bytes": 68151948,
+          "remaining_rust_bytes": 0,
+          "remaining_rust_blocks": 0,
+          "scope": "isolated encoder and mock completion ownership Rust heap after reported warmup; production worker scheduling retained; excludes USB, native allocations and RSS"
+        },
+        "chroma-detail": {
+          "profile": "chroma-detail",
+          "experimental": true,
+          "cycles": 12,
+          "warmup_cycles": 1,
+          "warmup_retained_rust_bytes": 72952,
+          "warmup_retained_rust_blocks": 38,
+          "updates": 1800,
+          "checksum": 10295742276,
+          "overlapping_refreshes": 1692,
+          "full_motion_refreshes": 180,
+          "abandoned_refreshes": 108,
+          "geometry_rejections": 36,
+          "geometry_keyframes": 36,
+          "pending_owner_drops": 12,
+          "elapsed_seconds": 2.258689,
+          "allocation_calls": 983693,
+          "baseline_rust_bytes": 73564,
+          "peak_rust_heap_bytes": 68164638,
+          "remaining_rust_bytes": 0,
+          "remaining_rust_blocks": 0,
+          "scope": "isolated encoder and mock completion ownership Rust heap after reported warmup; production worker scheduling retained; excludes USB, native allocations and RSS"
+        }
+      }
+    },
+    "encoder_executable_sha256": "dc339b9409f4cc102b4fd3f4162a7b32de4e5925280989b0d9fe7a9f5c63c73a",
+    "optimized_cli_sha256": "267800895d3cb6fd907ce9a31ebfa2309cb4771d75381b9684c43fff147640fd",
+    "applied_to_live_session": false,
+    "live_cpu_after_optimization": null,
+    "target_cpu_reduction_pct": 70,
+    "target_achieved": false,
+    "limits": [
+      "offline encoder process only, no capture or USB",
+      "3 cyclic ordered runs per variant per case, non-isolated machine",
+      "no new vendor comparison",
+      "no new lossless or firmware decoder capability",
+      "Apple Silicon measured only; hosted cross-platform validation unrun",
+      "cold warmup retained72952 Rust bytes/38blocks remains unattributed",
+      "short mock Rust-heap lifecycle checks do not prove native long-session leak freedom"
+    ]
+  },
+  "encoder_prefix_packing_2026_10_16": {
+    "primary_report": "docs/encoder-performance.md",
+    "research_report": "docs/encoder-research.md",
+    "implementation": "bounded four-token exclusive offsets packed with u128; no heap allocation, same token codebooks and wire grammar",
+    "selection": "default triple; opt-in experimental-prefix-packing feature forwarded by lab; codec-owned PACKING_NAME in benchmark JSON",
+    "decision": "not promoted; eight-token and refined four-token experiments did not beat the existing default",
+    "paired_artifact": "encoder-prefix-final-pairs.json",
+    "offline_summary": {
+      "desktop-full": {
+        "before": {
+          "first_ms": 16.388,
+          "warm_median_ms": 22.888,
+          "warm_p95_ms": 51.823,
+          "warm_p99_ms": 60.613,
+          "cpu_seconds": 5.31,
+          "wall_seconds": 3.89,
+          "peak_rss_bytes": 100089856
+        },
+        "triple": {
+          "first_ms": 44.89,
+          "warm_median_ms": 22.163,
+          "warm_p95_ms": 53.128,
+          "warm_p99_ms": 65.877,
+          "cpu_seconds": 5.430000000000001,
+          "wall_seconds": 4.16,
+          "peak_rss_bytes": 98664448
+        },
+        "prefix4": {
+          "first_ms": 19.055,
+          "warm_median_ms": 23.259,
+          "warm_p95_ms": 55.95,
+          "warm_p99_ms": 62.869,
+          "cpu_seconds": 5.640000000000001,
+          "wall_seconds": 4.18,
+          "peak_rss_bytes": 100630528
+        }
+      },
+      "noise-full": {
+        "before": {
+          "first_ms": 20.006,
+          "warm_median_ms": 12.195,
+          "warm_p95_ms": 14.933,
+          "warm_p99_ms": 20.729,
+          "cpu_seconds": 4.25,
+          "wall_seconds": 1.03,
+          "peak_rss_bytes": 144883712
+        },
+        "triple": {
+          "first_ms": 17.406,
+          "warm_median_ms": 12.779,
+          "warm_p95_ms": 15.157,
+          "warm_p99_ms": 16.584,
+          "cpu_seconds": 4.29,
+          "wall_seconds": 1.05,
+          "peak_rss_bytes": 145309696
+        },
+        "prefix4": {
+          "first_ms": 17.642,
+          "warm_median_ms": 13.334,
+          "warm_p95_ms": 19.318,
+          "warm_p99_ms": 35.437,
+          "cpu_seconds": 4.85,
+          "wall_seconds": 1.14,
+          "peak_rss_bytes": 144605184
+        }
+      },
+      "desktop-region": {
+        "before": {
+          "first_ms": 6.633,
+          "warm_median_ms": 2.878,
+          "warm_p95_ms": 3.178,
+          "warm_p99_ms": 3.368,
+          "cpu_seconds": 1.8900000000000001,
+          "wall_seconds": 1.86,
+          "peak_rss_bytes": 95895552
+        },
+        "triple": {
+          "first_ms": 6.788,
+          "warm_median_ms": 2.905,
+          "warm_p95_ms": 3.232,
+          "warm_p99_ms": 3.5,
+          "cpu_seconds": 1.8900000000000001,
+          "wall_seconds": 1.87,
+          "peak_rss_bytes": 96010240
+        },
+        "prefix4": {
+          "first_ms": 6.75,
+          "warm_median_ms": 3.026,
+          "warm_p95_ms": 3.314,
+          "warm_p99_ms": 3.677,
+          "cpu_seconds": 1.98,
+          "wall_seconds": 1.95,
+          "peak_rss_bytes": 95879168
+        }
+      },
+      "desktop-static": {
+        "before": {
+          "first_ms": 36.296,
+          "warm_median_ms": 3.241,
+          "warm_p95_ms": 3.711,
+          "warm_p99_ms": 4.603,
+          "cpu_seconds": 0.45,
+          "wall_seconds": 0.45,
+          "peak_rss_bytes": 94371840
+        },
+        "triple": {
+          "first_ms": 35.846,
+          "warm_median_ms": 3.158,
+          "warm_p95_ms": 3.412,
+          "warm_p99_ms": 3.708,
+          "cpu_seconds": 0.43,
+          "wall_seconds": 0.44,
+          "peak_rss_bytes": 94453760
+        },
+        "prefix4": {
+          "first_ms": 34.815,
+          "warm_median_ms": 3.109,
+          "warm_p95_ms": 3.368,
+          "warm_p99_ms": 3.9,
+          "cpu_seconds": 0.41,
+          "wall_seconds": 0.43,
+          "peak_rss_bytes": 94388224
+        }
+      }
+    },
+    "comparison_scope": "3 completed processes per variant/case, alternating pairs or cyclic order for 3 variants; offline encoder after interruption, display driver absent, non-isolated machine; excludes capture/USB/physical-frame proof",
+    "prior_70pct_target_achieved": false,
+    "validation": {
+      "tests": {
+        "default": {
+          "passed": 236,
+          "ignored": 2
+        },
+        "experimental": {
+          "passed": 236,
+          "ignored": 2
+        }
+      },
+      "all_features_workspace_all_targets_clippy": "passed -D warnings",
+      "format": "passed",
+      "prefix_alignment_length_pattern_cases": 32768,
+      "fidelity_stable_records_per_variant": 63,
+      "soaks": {
+        "triple": {
+          "balanced": {
+            "profile": "balanced",
+            "experimental": false,
+            "cycles": 12,
+            "warmup_cycles": 1,
+            "warmup_retained_rust_bytes": 11456,
+            "warmup_retained_rust_blocks": 10,
+            "updates": 1800,
+            "checksum": 9983540856,
+            "overlapping_refreshes": 1692,
+            "full_motion_refreshes": 180,
+            "abandoned_refreshes": 108,
+            "geometry_rejections": 36,
+            "geometry_keyframes": 36,
+            "pending_owner_drops": 12,
+            "elapsed_seconds": 2.233619,
+            "allocation_calls": 983749,
+            "cleanup_cycles": 0,
+            "diagnostic_reclaim_passes_per_cycle": 8,
+            "max_pre_reclaim_delta_bytes": 65872,
+            "max_pre_reclaim_delta_blocks": 30,
+            "heap_policy": "reject post-collection growth against preceding completed cycle; report pre-collection retention and cleanup decreases",
+            "baseline_rust_bytes": 12068,
+            "peak_rust_heap_bytes": 68123388,
+            "warm_delta_rust_bytes": 0,
+            "warm_delta_rust_blocks": 0,
+            "scope": "isolated encoder and mock completion ownership Rust heap after reported warmup; production worker scheduling retained; excludes USB, native allocations and RSS"
+          },
+          "chroma-detail": {
+            "profile": "chroma-detail",
+            "experimental": true,
+            "cycles": 12,
+            "warmup_cycles": 1,
+            "warmup_retained_rust_bytes": 11456,
+            "warmup_retained_rust_blocks": 10,
+            "updates": 1800,
+            "checksum": 10295742276,
+            "overlapping_refreshes": 1692,
+            "full_motion_refreshes": 180,
+            "abandoned_refreshes": 108,
+            "geometry_rejections": 36,
+            "geometry_keyframes": 36,
+            "pending_owner_drops": 12,
+            "elapsed_seconds": 2.225978,
+            "allocation_calls": 983788,
+            "cleanup_cycles": 0,
+            "diagnostic_reclaim_passes_per_cycle": 8,
+            "max_pre_reclaim_delta_bytes": 65872,
+            "max_pre_reclaim_delta_blocks": 30,
+            "heap_policy": "reject post-collection growth against preceding completed cycle; report pre-collection retention and cleanup decreases",
+            "baseline_rust_bytes": 12068,
+            "peak_rust_heap_bytes": 68136078,
+            "warm_delta_rust_bytes": 0,
+            "warm_delta_rust_blocks": 0,
+            "scope": "isolated encoder and mock completion ownership Rust heap after reported warmup; production worker scheduling retained; excludes USB, native allocations and RSS"
+          }
+        },
+        "prefix4": {
+          "balanced": {
+            "profile": "balanced",
+            "experimental": false,
+            "cycles": 12,
+            "warmup_cycles": 1,
+            "warmup_retained_rust_bytes": 11456,
+            "warmup_retained_rust_blocks": 10,
+            "updates": 1800,
+            "checksum": 9983540856,
+            "overlapping_refreshes": 1692,
+            "full_motion_refreshes": 180,
+            "abandoned_refreshes": 108,
+            "geometry_rejections": 36,
+            "geometry_keyframes": 36,
+            "pending_owner_drops": 12,
+            "elapsed_seconds": 3.708052,
+            "allocation_calls": 983751,
+            "cleanup_cycles": 0,
+            "diagnostic_reclaim_passes_per_cycle": 8,
+            "max_pre_reclaim_delta_bytes": 65872,
+            "max_pre_reclaim_delta_blocks": 30,
+            "heap_policy": "reject post-collection growth against preceding completed cycle; report pre-collection retention and cleanup decreases",
+            "baseline_rust_bytes": 12068,
+            "peak_rust_heap_bytes": 68123548,
+            "warm_delta_rust_bytes": 0,
+            "warm_delta_rust_blocks": 0,
+            "scope": "isolated encoder and mock completion ownership Rust heap after reported warmup; production worker scheduling retained; excludes USB, native allocations and RSS"
+          },
+          "chroma-detail": {
+            "profile": "chroma-detail",
+            "experimental": true,
+            "cycles": 12,
+            "warmup_cycles": 1,
+            "warmup_retained_rust_bytes": 11456,
+            "warmup_retained_rust_blocks": 10,
+            "updates": 1800,
+            "checksum": 10295742276,
+            "overlapping_refreshes": 1692,
+            "full_motion_refreshes": 180,
+            "abandoned_refreshes": 108,
+            "geometry_rejections": 36,
+            "geometry_keyframes": 36,
+            "pending_owner_drops": 12,
+            "elapsed_seconds": 6.520902,
+            "allocation_calls": 983782,
+            "cleanup_cycles": 0,
+            "diagnostic_reclaim_passes_per_cycle": 8,
+            "max_pre_reclaim_delta_bytes": 65872,
+            "max_pre_reclaim_delta_blocks": 30,
+            "heap_policy": "reject post-collection growth against preceding completed cycle; report pre-collection retention and cleanup decreases",
+            "baseline_rust_bytes": 12068,
+            "peak_rust_heap_bytes": 68136238,
+            "warm_delta_rust_bytes": 0,
+            "warm_delta_rust_blocks": 0,
+            "scope": "isolated encoder and mock completion ownership Rust heap after reported warmup; production worker scheduling retained; excludes USB, native allocations and RSS"
+          }
+        }
+      }
+    },
+    "heap_probe_correction": {
+      "traced_allocation_bytes": 2304,
+      "trace_owner": "crossbeam_epoch::Collector::register via crossbeam_deque::Stealer::steal from Rayon worker",
+      "trace_artifact": "encoder-prefix-allocation-trace.stderr",
+      "pinned_dependency": "crossbeam-epoch0.9.21",
+      "old_probe_observations": [
+        "negative delta -9216bytes/-4blocks rejected as retention",
+        "positive delta6912bytes/3blocks in uncollected prefix4 run"
+      ],
+      "diagnostic_passes_per_completed_cycle": 8,
+      "reclamation_guarantee": "best effort, not all-garbage-freed barrier",
+      "policy": "report pre-collection retention; reject positive byte or block deltas against preceding completed post-collection checkpoint; report cleanup decreases",
+      "schema": "warm_delta_rust_bytes/blocks replace misleading remaining_rust_bytes/blocks",
+      "driver_reclamation_loop_added": false,
+      "remaining_cold_retention_fully_attributed": false
+    },
+    "executable_sha256": {
+      "before": "dc339b9409f4cc102b4fd3f4162a7b32de4e5925280989b0d9fe7a9f5c63c73a",
+      "triple": "cdd471f06208c0c6caf88f5b7e6d9deafdcf30f9a18b8ad11aeca909f1f83eb3",
+      "prefix4": "2815b9554ce8319afecc1e16e2d99820e77691dd3eecd16b0a6f958a03c38a1a"
+    },
+    "default_cli_sha256": "2b11de807cce33132b59c23d7728dfbccdcf21210209b5330d0be0281fa5b274",
+    "normal_build_verified": "built encode_bench reports packing=triple and hash matches measured default",
+    "hardware_validation": false,
+    "live_session": "After interruption prior CLI27896 absent, menu62267 --paused; no driver relaunched or layout mutated by this experiment",
+    "limits": [
+      "non-isolated machine; desktop wall/p95 highly variable across all variants",
+      "offline costs not new live comparison or 70percent saving",
+      "no native/RSS long-session leak guarantee",
+      "heap-soak time includes diagnostic reclamation and is not a speedup measurement",
+      "agent tokens, orchestration, builds and energy unmeasured"
+    ]
+  }
+}

@@ -1,0 +1,37 @@
+[package]
+name = "dockcap"
+version = "0.1.0"
+description = "Multi-display discovery and ScreenCaptureKit capture with a pluggable frame sink"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2.workspace = true
+objc2-foundation.workspace = true
+objc2-core-graphics.workspace = true
+objc2-core-foundation.workspace = true
+objc2-io-kit.workspace = true
+objc2-screen-capture-kit.workspace = true
+objc2-core-media.workspace = true
+objc2-core-video.workspace = true
+objc2-io-surface.workspace = true
+block2.workspace = true
+dispatch2.workspace = true
+nusb = "0.2.3"
+
+[dependencies]
+rayon = "1"
+dockcap-codec = { path = "../dockcap-codec" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror.workspace = true
+aes = { version = "0.8.4", features = ["zeroize"] }
+hmac = "0.12.1"
+sha2 = "0.10.9"
+rsa = { version = "0.9.8", default-features = false, features = ["std", "u64_digit", "sha2"] }
+rand = "0.8.5"
+zeroize = "=1.8.2"
+subtle = "2.6.1"
+cmac = "0.7.2"

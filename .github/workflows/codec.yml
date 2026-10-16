@@ -1,0 +1,31 @@
+name: Portable codec
+
+on:
+  push:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  codec:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: Test the standalone codec without capture or USB
+        run: cargo test --locked -p dockcap-codec --all-targets
+      - name: Check the standalone codec
+        run: cargo clippy --locked -p dockcap-codec --all-targets -- -D warnings
+      - name: Check codec formatting
+        run: cargo fmt -p dockcap-codec -- --check

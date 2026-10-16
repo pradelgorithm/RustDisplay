@@ -1,0 +1,5 @@
+target/
+dist/
+
+# macOS file-manager metadata
+.DS_Store
