@@ -340,17 +340,15 @@ fn encode_blocks(x: u16, y: u16, blocks: &[[Plane; 3]; 16]) -> Result<Strip, Err
     // Main stream: at most16*(3*13 extent bits +3*20 DC bits) =198bytes.
     // Each AC row: at most8*63*(20+20+18) bits =3654bytes.
     // These format-derived capacities replace three growing heap allocations.
-    let mut rows: [BitStream<4096>; 2] = std::array::from_fn(|index| {
-        let row = &blocks[index * 8..index * 8 + 8];
-        let mut ac = BitStream::<4096>::default();
-        for block in row {
-            let [cr, cb, y] = block;
+    // Filled in place: returning each 4 KiB stream from a closure would move it.
+    let mut rows = [BitStream::<4096>::default(), BitStream::<4096>::default()];
+    for (ac, row) in rows.iter_mut().zip(blocks.chunks_exact(8)) {
+        for [cr, cb, y] in row {
             ac.values::<10>(&cr.values[1..=cr.last]);
             ac.values::<10>(&cb.values[1..=cb.last]);
             ac.values::<9>(&y.values[1..=y.last]);
         }
-        ac
-    });
+    }
     let [first_row, second_row] = &mut rows;
     let rows = [first_row.finish()?, second_row.finish()?];
     let main = main.finish()?;

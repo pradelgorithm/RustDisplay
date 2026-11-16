@@ -26,24 +26,23 @@ pub(super) fn quantized_blocks(
             planes[1][position] = red;
             planes[2][position] = green + ((blue + red) >> 2);
         }
-        for (channel, plane) in planes.into_iter().enumerate() {
+        for (channel, plane) in planes.iter().enumerate() {
             let luma = channel == 2;
             let quantizers = profile.quantizers(luma);
-            let coefficients = super::super::transform(plane);
-            let mut quantized = [i16x8::ZERO; 64];
+            let coefficients = super::super::transform(*plane);
             let mut last = i16x8::ZERO;
-            for (index, coefficient) in coefficients.into_iter().enumerate() {
+            let quantized: [i16x8; 64] = std::array::from_fn(|index| {
                 // Each raw lane is a signed sum of at most 64 byte differences:
                 // magnitude <= 16320. Profile construction also bounds the
                 // rounding intermediate before admitting these 16-bit lanes.
-                let mut value = quantizers[index].apply_lanes(coefficient);
+                let mut value = quantizers[index].apply_lanes(coefficients[index]);
                 if luma && index != 0 {
                     value = value.max(i16x8::splat(-2048)).min(i16x8::splat(2047));
                 }
                 let zero = value.cmp_eq(i16x8::ZERO);
                 last = zero.blend(last, i16x8::splat(index as i16));
-                quantized[index] = value;
-            }
+                value
+            });
             for group in 0..8 {
                 let values = i16x8::transpose(std::array::from_fn(|i| quantized[group * 8 + i]));
                 for (lane, value) in values.into_iter().enumerate() {
