@@ -27,8 +27,14 @@ export COPYFILE_DISABLE=1
 
 DIST="dist"
 APP="$DIST/$APP_NAME.app"
+# Check the icon renderer before replacing previous distribution artifacts.
+if ! command -v rsvg-convert >/dev/null 2>&1; then
+  echo "error: rsvg-convert is required for packaging; see docs/usage.md." >&2
+  exit 1
+fi
 rm -rf "$DIST"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+./scripts/build-macos-icon.sh "$APP/Contents/Resources/RustDisplay.icns"
 
 # --- build: arm64 always, plus x86_64 when that Rust target is installed --------------------
 targets=(aarch64-apple-darwin)
@@ -61,6 +67,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleDisplayName</key><string>$APP_NAME</string>
   <key>CFBundleIdentifier</key><string>$BUNDLE_ID</string>
   <key>CFBundleExecutable</key><string>dockcap-menubar</string>
+  <key>CFBundleIconFile</key><string>RustDisplay.icns</string>
   <key>LSUIElement</key><true/>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$VERSION</string>

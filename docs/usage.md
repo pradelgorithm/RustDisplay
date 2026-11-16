@@ -198,6 +198,8 @@ a stable installed location, such as `~/Applications/RustDisplay.app`. Existing 
 preferences and saved layouts keep their original data directory. Authorize the
 RustDisplay entry after migrating; the legacy permission does not identify it.
 
+- Packaging needs `rsvg-convert` (`brew install librsvg`) to render the app icon from
+  `assets/brand/rustdisplay-icon.svg`; the app itself stays Rust-only.
 - The build is arm64 only unless the x86_64 Rust target is installed
   (`rustup target add x86_64-apple-darwin`), in which case it produces a universal binary.
 - Screen Recording permission is tied to the app's identity. An ad-hoc signature changes with
