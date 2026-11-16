@@ -274,6 +274,15 @@ fn open_logs(manager: &Manager) -> Result<()> {
     }
     Ok(())
 }
+// Apple does not document this anchor; if it stops resolving, System Settings
+// still opens, only not on the Screen Recording list.
+const SCREEN_RECORDING_PANE: &str =
+    "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture";
+fn open_screen_recording_settings() {
+    if let Some(url) = NSURL::URLWithString(&NSString::from_str(SCREEN_RECORDING_PANE)) {
+        NSWorkspace::sharedWorkspace().openURL(&url);
+    }
+}
 fn start_capture(manager: &mut Manager) -> Result<()> {
     // Permission belongs to this app's launch context, not whichever terminal
     // previously ran the same driver. This runs on explicit app launch/Start,
@@ -282,6 +291,8 @@ fn start_capture(manager: &mut Manager) -> Result<()> {
     if !dockcap::capture::has_screen_recording_access()
         && !dockcap::capture::request_screen_recording_access()
     {
+        // The system prompt appears only once per identity; this reaches the switch every time.
+        open_screen_recording_settings();
         return Err("Screen Recording permission required: enable RustDisplay in System Settings, then Quit & Reopen".into());
     }
     manager.start();

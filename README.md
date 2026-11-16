@@ -64,8 +64,9 @@ selected by serial number. It remembers the selected mode and matched layout.
 Keep the app open for retry supervision; no login item or launch agent is added.
 
 **Screen Recording permission is required.** The native app checks permission
-on launch and Start. Enable RustDisplay in **System Settings → Privacy & Security
-→ Screen & System Audio Recording**, then use Quit & Reopen if offered.
+on launch and Start and, when it is missing, opens **System Settings → Privacy & Security
+→ Screen & System Audio Recording** for you. Turn RustDisplay on, then use Quit & Reopen
+if offered.
 Development commands may require permission for their terminal instead.
 
 To launch the menu paused:
