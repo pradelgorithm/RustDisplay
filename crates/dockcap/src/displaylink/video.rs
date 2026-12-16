@@ -8,6 +8,7 @@ use std::borrow::Cow;
 mod arm;
 mod damage;
 mod hints;
+mod raster;
 mod workers;
 pub use arm::{decoder_configuration, encode_opening, ArmTokens};
 pub use damage::{DamageEncoder, PreparedUpdate, RefreshedSurface};
@@ -156,6 +157,7 @@ impl<'a> BgraSurface<'a> {
         let height = usize::from(self.height).saturating_sub(top).min(16);
         let solid_row;
         let (pixels, stride): (&[[u8; 4]], usize) = match cached {
+            CachedPixels::Raster => return false,
             CachedPixels::Raw(tile) => (tile.as_slice(), 64),
             CachedPixels::Solid(pixel) => {
                 if let SurfacePixels::Solid(actual) = self.pixels {
@@ -239,6 +241,7 @@ pub enum FrameKind {
 
 type Tile = [[u8; 4]; 1024];
 enum CachedPixels {
+    Raster,
     Solid([u8; 4]),
     Raw(Box<Tile>),
 }
@@ -246,12 +249,13 @@ enum CachedPixels {
 impl CachedPixels {
     fn heap_bytes(&self) -> usize {
         match self {
-            Self::Solid(_) => 0,
+            Self::Solid(_) | Self::Raster => 0,
             Self::Raw(_) => TILE_BYTES,
         }
     }
     fn matches(&self, tile: &Tile) -> bool {
         match self {
+            Self::Raster => false,
             Self::Raw(cached) => cached.as_ref() == tile,
             Self::Solid(pixel) => uniform(tile) == Some(*pixel),
         }

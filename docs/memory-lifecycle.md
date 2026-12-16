@@ -23,8 +23,11 @@ questions. Do not periodically force cache clearing or shrink buffers per frame.
 - Encoded strip/pixel caches have an admission budget (live64MiB), including
   slot/debt metadata and worst-case encoded payloads. Geometry changes reset
   the owning cache. No capture-buffer borrow survives synchronous worker work.
-  Uniform 64×16 tiles keep a single BGRA value, including alpha. A varying
-  tile uses 4096 source bytes. The cache charges encoded buffer capacity,
+  In the tiled cache, uniform 64×16 tiles keep a single BGRA value, including
+  alpha. A varying tile uses 4096 source bytes. On large textured desktops,
+  damage mode can instead reserve the same 4096 bytes per tile in a single
+  row-major pixel buffer. It retains that buffer until geometry changes or
+  the session ends, even if the desktop subsequently becomes flat. The cache charges encoded buffer capacity,
   including spare bytes. The admission check still reserves worst-case space
   for every tile so motion cannot exhaust a previously admitted shadow.
   Strips up to 62 bytes live inside the slot. The larger slot is included

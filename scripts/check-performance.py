@@ -31,7 +31,7 @@ def main():
             "|---|---|---:|---:|"]
     failed = []
     for profile in ("balanced", "chroma-detail"):
-        for mode in ("damage-hinted-moving", "damage-hinted-full-motion"):
+        for mode in ("damage-moving", "damage-hinted-moving", "damage-hinted-full-motion"):
             label = f"{profile} {mode}"
             runs = {"candidate": args.candidate}
             if args.base:

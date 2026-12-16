@@ -14,6 +14,9 @@ native AppKit menu bar are written in Rust using bindings to macOS APIs.
 
 ## Install on macOS
 
+The Efficiency preset and row-major comparisons are in source builds after
+v0.2.0. The v0.2.0 download includes Quality and Smooth.
+
 The packaged download targets Apple silicon and macOS 13 or later. The app uses
 an ad hoc signature. The installer is unsigned and the release is unnotarized.
 Gatekeeper may block downloaded builds. You can also [build from source](#build-and-run).
@@ -54,8 +57,8 @@ sleep/wake, cold startup and unattended operation need separate verification.
 RustDisplay uses the dock's **lossy Ridge/Wide codec**. The same portable
 Rust implementation powers the driver and the offline benchmarks. The menu
 uses `chroma-detail` for finer color quantization and `damage` for incremental
-delivery. The standalone CLI defaults to `balanced` and full frames. Quality
-and Smooth choose display timing and capture rate independently of the codec.
+delivery. The standalone CLI defaults to `balanced` and full frames. Quality,
+Smooth and Efficiency choose display timing independently of the codec.
 
 1. **Find changes.** ScreenCaptureKit supplies BGRA pixels and changed areas.
    The encoder checks candidate 64×16 tiles against cached pixels. It verifies
@@ -79,6 +82,22 @@ The wider codebooks found during analysis remain research candidates.
 
 ## Performance
 
+### RustDisplay vs. DisplayLink Manager
+
+[![Historical 4K60 test. RustDisplay versus DisplayLink Manager averaged 291.88% versus 27.35% CPU. Peak footprint was 59.25 versus 310.53 MiB. Peak RSS was 168.38 versus 197.38 MiB.](assets/bench/4k60-motion.svg)](docs/benchmarks.md#first-matched-input-tv-only-observation--2026-10-16)
+
+In [one matched motion test](docs/benchmarks.md#first-matched-input-tv-only-observation--2026-10-16)
+before v0.2.0, RustDisplay's main process used more CPU and less memory.
+The comparison excludes helpers and WindowServer. It cannot establish
+whole-system cost or whether both drivers displayed the same number of frames.
+
+### Encoder performance
+
+When macOS cannot identify changed areas reliably, the encoder checks every
+pixel. On a synthetic 4K desktop with a moving stripe, reading those pixels in
+screen order cut median process CPU time by **44–47%**. The benchmark used
+about 4–6 MiB more peak RSS. See [full-scan results](docs/encoder-performance.md#row-major-comparisons).
+
 On a synthetic 4K desktop with a moving 64-pixel stripe, median preparation
 time fell from **3.04 to 0.38 ms** with Balanced and **2.95 to 0.40 ms** with
 Chroma Detail. All 350 updates in the verification run matched full-scan
@@ -89,6 +108,20 @@ An earlier live 4K60 video run averaged **59.4 USB-acknowledged updates/s**
 over 60 seconds. USB completion cannot establish how many unique frames the
 panel displayed. See [benchmarks and caveats](docs/encoder-performance.md)
 and [memory limits](docs/memory-lifecycle.md).
+
+## Five other ways to extend a Mac desktop
+
+Only RustDisplay and DisplayLink Manager above were measured on the same dock.
+These alternatives use different display paths. None replaces the driver for
+the Dell dock's DisplayLink output.
+
+| Option | What you need | Where the desktop appears |
+| --- | --- | --- |
+| [Native Mac video](https://support.apple.com/en-us/102555) | A free video output within the Mac model's display limit | An external monitor connected directly over HDMI or USB-C video |
+| [Silicon Motion InstantView](https://kb.plugable.com/question/1255476) | A compatible USB graphics adapter such as the Plugable UGA-DP-S | A DisplayPort monitor |
+| [j5create JUA365](https://info.j5create.com/products/jua365) | The USB adapter and its macOS driver | HDMI monitors |
+| [Apple Sidecar](https://support.apple.com/en-us/102597) | A compatible iPad and Mac using the same Apple Account | The iPad screen |
+| [Luna Display](https://support.astropad.com/en/articles/11835382-computer-to-mac-mode-use-your-mac-as-a-second-display) | A Luna device on the primary computer and a second Mac | The second Mac's display |
 
 ## Build and run
 
@@ -103,7 +136,9 @@ Close DisplayLink Manager and other standalone RustDisplay drivers first. The
 Cargo-built menu finds `dockcap` beside its executable and manages one compatible dock
 selected by serial number. It can find one monitor automatically or let you choose
 one of two dock outputs. Quality and Smooth use the monitor's advertised
-timings. **Desktop Size** remembers HiDPI or native scaling per monitor and
+timings. **Efficiency** uses a 1920×1080 desktop and 1080p60 output when
+advertised. That is one quarter of the pixels of 4K. On a 4K panel, the monitor
+scales the image and text may look softer. **Desktop Size** remembers HiDPI or native scaling per monitor and
 includes it in favorites. Preview supported sizes offline with
 `dockcap displaylink edid monitor.bin`.
 The menu remembers the selected output, preset and matched layout. See [arrangements and

@@ -1,5 +1,5 @@
 //! Offline mode selection shared by the menu driver and EDID inspection.
-//! Every chosen timing comes from the panel's detailed timing list.
+//! Every chosen timing comes from an advertised detailed timing or an explicit CTA video code.
 use super::{edid::Edid, mode::Timing};
 use std::cmp::Reverse;
 
@@ -7,6 +7,7 @@ use std::cmp::Reverse;
 pub enum Preset {
     Quality,
     Smooth,
+    Efficiency,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -25,6 +26,44 @@ impl Preset {
             .detailed_timings()
             .into_iter()
             .filter_map(|item| Some((item.preferred, item.result.ok()?)));
+        if self == Self::Efficiency {
+            // Do not introduce short descriptors into the existing preset
+            // ranking or manual offset selection.
+            let timing = timings
+                .map(|(_, t)| t)
+                .find(|t| t.dimensions() == (1920, 1080) && t.rounded_refresh_hz() == 60)
+                .or_else(|| {
+                    if !edid.advertises_1080p60() {
+                        return None;
+                    }
+                    // CTA VIC 16, progressive 16:9, positive sync on both axes.
+                    use super::mode::Axis;
+                    Timing::new(
+                        14850,
+                        Axis {
+                            active: 1920,
+                            blank: 280,
+                            front_porch: 88,
+                            sync_width: 44,
+                        },
+                        Axis {
+                            active: 1080,
+                            blank: 45,
+                            front_porch: 4,
+                            sync_width: 5,
+                        },
+                        true,
+                        true,
+                    )
+                    .ok()
+                })?;
+            timing.ridge_set_mode_body(connector, 0, &[0; 6]).ok()?;
+            return Some(Plan {
+                timing,
+                fps: 60,
+                hidpi_width: None,
+            });
+        }
         self.select(timings, connector)
     }
 
@@ -54,7 +93,7 @@ impl Preset {
             .filter(|(_, t)| {
                 let (w, h) = t.dimensions();
                 match self {
-                    Self::Quality => (w, h) == (bw, bh),
+                    Self::Quality | Self::Efficiency => (w, h) == (bw, bh),
                     Self::Smooth => {
                         u32::from(w) * u32::from(bh) == u32::from(h) * u32::from(bw)
                             && w >= bw.min(1920)
@@ -66,7 +105,7 @@ impl Preset {
                 let (w, h) = t.dimensions();
                 let hz = t.rounded_refresh_hz();
                 let rate = match self {
-                    Self::Quality => 60 - hz.abs_diff(60).min(60),
+                    Self::Quality | Self::Efficiency => 60 - hz.abs_diff(60).min(60),
                     Self::Smooth => hz.min(120),
                 };
                 (
@@ -79,7 +118,7 @@ impl Preset {
             })?
             .1;
         let cap = match self {
-            Self::Quality => 60,
+            Self::Quality | Self::Efficiency => 60,
             Self::Smooth => 120,
         };
         Some(Plan {

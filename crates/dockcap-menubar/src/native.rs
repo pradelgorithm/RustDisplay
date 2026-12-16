@@ -67,6 +67,7 @@ impl Actions {
             16 => Some(Action::Output(DockOutput::Auto)),
             17 => Some(Action::Output(DockOutput::Zero)),
             18 => Some(Action::Output(DockOutput::One)),
+            19 => Some(Action::Mode(PreferredMode::Efficiency)),
             20.. => Scale::ALL
                 .get((tag - 20) as usize)
                 .copied()
@@ -133,6 +134,7 @@ struct MenuBar {
     size: Retained<NSMenuItem>,
     sizes: Vec<Retained<NSMenuItem>>,
     smooth: Retained<NSMenuItem>,
+    efficiency: Retained<NSMenuItem>,
     actions: Vec<Retained<NSMenuItem>>,
     layout: Vec<Retained<NSMenuItem>>,
     favorites: [(Retained<NSMenuItem>, Retained<NSMenuItem>); 2],
@@ -189,6 +191,7 @@ impl MenuBar {
         menu.addItem(&NSMenuItem::separatorItem(mtm));
         let quality = make("Quality · Prefer resolution", Some(4));
         let smooth = make("Smooth · Prefer refresh rate", Some(5));
+        let efficiency = make("Efficiency · 1080p at 60 Hz", Some(19));
         let size = make("Desktop Size", None);
         let submenu =
             NSMenu::initWithTitle(NSMenu::alloc(mtm), &NSString::from_str("Desktop Size"));
@@ -231,6 +234,7 @@ impl MenuBar {
             retry.clone(),
             quality.clone(),
             smooth.clone(),
+            efficiency.clone(),
             arrange,
             logs,
             quit,
@@ -265,6 +269,7 @@ impl MenuBar {
             size,
             sizes,
             smooth,
+            efficiency,
             actions,
             layout,
             favorites,
@@ -363,7 +368,9 @@ impl MenuBar {
             |mode| format!("Desktop Size · {} × {}", mode.logical.0, mode.logical.1),
         );
         self.size.setTitle(&NSString::from_str(&title));
-        self.size.setEnabled(!quitting && desktop.is_some());
+        self.size.setEnabled(
+            !quitting && desktop.is_some() && snapshot.mode != PreferredMode::Efficiency,
+        );
         for (item, scale) in self.sizes.iter().zip(Scale::ALL) {
             let label = desktop.and_then(|sizes| size_label(sizes, scale));
             item.setHidden(label.is_none());
@@ -379,6 +386,13 @@ impl MenuBar {
         }
         self.quality.setEnabled(!quitting);
         self.smooth.setEnabled(!quitting);
+        self.efficiency.setEnabled(!quitting);
+        self.efficiency
+            .setState(if snapshot.mode == PreferredMode::Efficiency {
+                1
+            } else {
+                0
+            });
         self.quality
             .setState(if snapshot.mode == PreferredMode::Quality {
                 1
@@ -732,6 +746,7 @@ mod tests {
         for (tag, expected) in [
             (4, Action::Mode(PreferredMode::Quality)),
             (5, Action::Mode(PreferredMode::Smooth)),
+            (19, Action::Mode(PreferredMode::Efficiency)),
             (16, Action::Output(DockOutput::Auto)),
             (17, Action::Output(DockOutput::Zero)),
             (18, Action::Output(DockOutput::One)),

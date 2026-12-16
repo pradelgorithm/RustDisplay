@@ -44,6 +44,7 @@ pub enum PreferredMode {
     Quality,
     #[serde(rename = "Smooth1440p120")]
     Smooth,
+    Efficiency,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
@@ -965,6 +966,7 @@ impl Manager {
         let preset = match self.mode {
             PreferredMode::Quality => "quality",
             PreferredMode::Smooth => "smooth",
+            PreferredMode::Efficiency => "efficiency",
         };
         let child = Command::new(&self.cli_path)
             .env(

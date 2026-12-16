@@ -111,7 +111,11 @@ pub fn run(args: &[String]) -> i32 {
                 println!("EDID advertised_bytes={} supplied_bytes={} bridge_placeholder={}; offline detailed timing coverage: base, CTA and DisplayID 1.2 type I",
                     edid.bytes().len(),edid.supplied_bytes().len(),edid.is_bridge_placeholder());
                 use dockcap::displaylink::preset::Preset;
-                for (label, preset) in [("quality", Preset::Quality), ("smooth", Preset::Smooth)] {
+                for (label, preset) in [
+                    ("quality", Preset::Quality),
+                    ("smooth", Preset::Smooth),
+                    ("efficiency", Preset::Efficiency),
+                ] {
                     if let Some(plan) = preset.plan(&edid, 0) {
                         let (w, h) = plan.timing.dimensions();
                         let lw = plan.hidpi_width.unwrap_or(w);
