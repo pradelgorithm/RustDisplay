@@ -30,7 +30,8 @@ thiserror.workspace = true
 aes = { version = "0.8.4", features = ["zeroize"] }
 hmac = "0.12.1"
 sha2 = "0.10.9"
-rsa = { version = "0.9.8", default-features = false, features = ["std", "u64_digit", "sha2"] }
+rsa = { version = "0.10.0", default-features = false, features = ["std"] }
+getrandom = { version = "0.4", features = ["sys_rng"] }
 rand = "0.8.5"
 zeroize = "=1.8.2"
 subtle = "2.6.1"

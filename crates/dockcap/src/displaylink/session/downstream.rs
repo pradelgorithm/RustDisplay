@@ -157,10 +157,11 @@ impl ControlSession {
             )?;
             let mut km = Zeroizing::new([0; 16]);
             OsRng.try_fill_bytes(km.as_mut())?;
-            let wrapped =
-                self.authentication
-                    .peer
-                    .encrypt(&mut OsRng, Oaep::new::<Sha256>(), km.as_ref())?;
+            let wrapped = self.authentication.peer.encrypt(
+                &mut getrandom::SysRng,
+                Oaep::<Sha256>::new(),
+                km.as_ref(),
+            )?;
             let mut responses = self.request(
                 0x9a,
                 0x10,
