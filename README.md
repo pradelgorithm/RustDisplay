@@ -10,7 +10,7 @@ a compatible DisplayLink dock. The driver, codecs, lifecycle management and
 native AppKit menu bar are written in Rust using bindings to macOS APIs.
 
 [Latest download](https://github.com/pradelgorithm/RustDisplay/releases/latest) · [Changelog](CHANGELOG.md) · [Getting started](docs/usage.md) ·
-[Architecture](docs/architecture.md) · [Contributing](CONTRIBUTING.md)
+[Architecture](docs/architecture.md) · [Contributing](CONTRIBUTING.md) · [CI and releases](CONTRIBUTING.md#automated-checks)
 
 ## Install on macOS
 
