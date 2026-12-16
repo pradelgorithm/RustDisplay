@@ -1,6 +1,6 @@
 [package]
 name = "dockcap-gui"
-version = "0.2.0"
+version.workspace = true
 description = "Window showing connected displays, live preview, and dock diagnostics"
 edition.workspace = true
 rust-version.workspace = true

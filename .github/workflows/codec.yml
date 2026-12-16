@@ -1,17 +1,18 @@
-name: Portable codec
-
+name: Rust checks
 on:
   push:
+    branches: [main]
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
+  schedule:
+    - cron: '16 6 * * 6'
 
 permissions:
   contents: read
 
 jobs:
   codec:
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    name: Codec (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
@@ -19,13 +20,51 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          components: rustfmt, clippy
-      - name: Test the standalone codec without capture or USB
-        run: cargo test --locked -p dockcap-codec --all-targets
-      - name: Check the standalone codec
-        run: cargo clippy --locked -p dockcap-codec --all-targets -- -D warnings
-      - name: Check codec formatting
-        run: cargo fmt -p dockcap-codec -- --check
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy
+      - run: cargo +stable test --locked -p dockcap-codec --all-targets
+      - run: cargo +stable clippy --locked -p dockcap-codec --all-targets -- -D warnings
+      - run: cargo +stable fmt -p dockcap-codec -- --check
+
+  workspace:
+    name: macOS workspace
+    runs-on: macos-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy
+      - run: cargo +stable fmt --all -- --check
+      - run: cargo +stable clippy --locked --workspace --all-targets -- -D warnings
+      - run: cargo +stable test --locked --workspace
+      - run: cargo +stable test --locked --workspace --all-features
+      - run: cargo +stable clippy --locked --workspace --all-targets --all-features -- -D warnings
+
+  miri:
+    name: Miri
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install nightly --profile minimal --component miri,rust-src
+      - run: cargo +nightly miri setup
+      - run: cargo +nightly miri test --locked -p dockcap-codec --test encoder
+      - run: cargo +nightly miri test --locked -p dockcap-codec --lib raw_bytes::tests::rle_pairs_are_bounded
+
+  fuzz:
+    name: Encoder properties
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      FUZZ_SEED: ${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: cargo test --release --locked -p dockcap-codec --test encoder -- --ignored
+      - run: cargo test --release --locked -p dockcap-codec --all-features --test encoder -- --ignored

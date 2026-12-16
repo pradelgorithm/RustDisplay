@@ -1,0 +1,36 @@
+name: Codec performance
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    name: 4K time and memory
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'pull_request'
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: baseline
+          persist-credentials: false
+      - name: Build and compare synthetic workloads
+        shell: bash
+        run: |
+          rustup toolchain install stable --profile minimal
+          cargo +stable build --locked --release -p dockcap-lab --bin encode_bench
+          args=()
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            (cd baseline && cargo +stable build --locked --release -p dockcap-lab --bin encode_bench)
+            args+=(--base baseline/target/release/encode_bench)
+          fi
+          python3 scripts/check-performance.py target/release/encode_bench "${args[@]}"

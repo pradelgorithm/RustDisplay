@@ -1,6 +1,6 @@
 [package]
 name = "dockcap-codec"
-version = "0.2.0"
+version.workspace = true
 description = "Platform-independent RustDisplay codecs and diagnostic reconstruction; no capture or USB"
 edition.workspace = true
 rust-version.workspace = true

@@ -7,8 +7,7 @@ use super::{
     wire::{self, Envelope},
 };
 use rand::{rngs::OsRng, RngCore};
-use rsa::{BigUint, Oaep, RsaPublicKey};
-use sha2::Sha256;
+use rsa::{sha2::Sha256, BoxedUint, Oaep, PublicKey};
 use std::{collections::VecDeque, time::Duration};
 use subtle::ConstantTimeEq;
 use zeroize::Zeroizing;
@@ -30,7 +29,7 @@ pub enum Error {
     #[error("{0}")]
     Wire(#[from] wire::Error),
     #[error("RSA public-key operation failed: {0}")]
-    Rsa(#[from] rsa::errors::Error),
+    Rsa(#[from] rsa::Error),
     #[error("OS random source failed: {0}")]
     Random(#[from] rand::Error),
     #[error(
@@ -69,7 +68,7 @@ pub enum Error {
 pub struct AuthenticatedSession {
     key: Zeroizing<[u8; 16]>,
     nonce: [u8; 8],
-    peer: RsaPublicKey,
+    peer: PublicKey,
     receiver_ids: Vec<u8>,
     next_counter: u16,
 }
@@ -81,7 +80,7 @@ impl AuthenticatedSession {
     pub fn receiver_ids(&self) -> &[u8] {
         &self.receiver_ids
     }
-    pub fn peer_key(&self) -> &RsaPublicKey {
+    pub fn peer_key(&self) -> &PublicKey {
         &self.peer
     }
 
@@ -666,16 +665,20 @@ pub fn authenticate(
     run.send(2, 2, &payload, 48, 0x22, 0x0c)?;
     let certificate = run.receive(3, 523)?;
     let repeater = certificate[0] != 0;
-    let peer = RsaPublicKey::new(
-        BigUint::from_bytes_be(&certificate[6..134]),
-        BigUint::from_bytes_be(&certificate[134..137]),
+    let peer = PublicKey::new(
+        BoxedUint::from_be_slice_vartime(&certificate[6..134]),
+        BoxedUint::from_be_slice_vartime(&certificate[134..137]),
     )?;
     (run.observe)("receiver certificate public key received");
     run.send(3, 0x13, &[0, 6, 2, 0, 2], 48, 0x1f, 0x0f)?;
     let _ = run.receive(0x14, 0)?;
     let mut master = Zeroizing::new([0; 16]);
     OsRng.try_fill_bytes(master.as_mut())?;
-    let encrypted = peer.encrypt(&mut OsRng, Oaep::new::<Sha256>(), master.as_ref())?;
+    let encrypted = peer.encrypt(
+        &mut getrandom::SysRng,
+        Oaep::<Sha256>::new(),
+        master.as_ref(),
+    )?;
     run.send(4, 4, &encrypted, 160, 0x9a, 4)?;
     let rx: [u8; 8] = run.receive(6, 8)?[..8].try_into().unwrap();
     let remote_h = run.receive(7, 32)?;
@@ -761,7 +764,11 @@ mod tests {
         AuthenticatedSession {
             key: Zeroizing::new([0x5a; 16]),
             nonce: [0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17],
-            peer: RsaPublicKey::new(BigUint::from(65539u32), BigUint::from(3u8)).unwrap(),
+            peer: PublicKey::new(
+                BoxedUint::from_be_slice_vartime(&[0xb5; 128]),
+                BoxedUint::from(65537u64),
+            )
+            .unwrap(),
             receiver_ids: Vec::new(),
             next_counter: 9,
         }
