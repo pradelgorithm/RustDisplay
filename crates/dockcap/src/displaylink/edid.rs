@@ -141,9 +141,46 @@ impl<'a> Edid<'a> {
         })
     }
 
+    /// Recheck the entire advertised timing immediately before programming
+    /// this connector. A resolution match alone does not establish support.
+    pub(crate) fn supports_timing(&self, timing: Timing) -> bool {
+        !self.is_bridge_placeholder()
+            && (self.cta_1080p60() == Some(timing)
+                || self
+                    .detailed_timings()
+                    .iter()
+                    .any(|entry| entry.result.as_ref().is_ok_and(|t| *t == timing)))
+    }
+
+    pub(super) fn cta_1080p60(&self) -> Option<Timing> {
+        if !self.advertises_1080p60() {
+            return None;
+        }
+        // CTA VIC 16, progressive 16:9, positive sync on both axes.
+        use super::mode::Axis;
+        Timing::new(
+            14850,
+            Axis {
+                active: 1920,
+                blank: 280,
+                front_porch: 88,
+                sync_width: 44,
+            },
+            Axis {
+                active: 1080,
+                blank: 45,
+                front_porch: 4,
+                sync_width: 5,
+            },
+            true,
+            true,
+        )
+        .ok()
+    }
+
     /// CTA-861 Video Data Block only. A native bit is valid for VIC 16.
     /// Ignore vendor payloads, YCbCr 4:2:0-only lists and malformed blocks.
-    pub(super) fn advertises_1080p60(&self) -> bool {
+    fn advertises_1080p60(&self) -> bool {
         let bytes = self.bytes();
         if bytes[18] != 1 || bytes[19] > 4 {
             return false;
@@ -345,6 +382,13 @@ mod tests {
             let edid = Edid::parse(&bytes).unwrap();
             let plan = Preset::Efficiency.plan(&edid, 0);
             assert_eq!(plan.is_some(), supported);
+            assert_eq!(
+                edid.supports_timing(Timing::from_edid_descriptor(&DTD).unwrap()),
+                supported
+            );
+            let mut other_clock = DTD;
+            other_clock[0] += 1;
+            assert!(!edid.supports_timing(Timing::from_edid_descriptor(&other_clock).unwrap()));
             if let Some(plan) = plan {
                 assert_eq!(plan.timing, Timing::from_edid_descriptor(&DTD).unwrap());
                 assert_eq!((plan.fps, plan.hidpi_width), (60, None));

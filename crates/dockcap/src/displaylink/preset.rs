@@ -32,31 +32,7 @@ impl Preset {
             let timing = timings
                 .map(|(_, t)| t)
                 .find(|t| t.dimensions() == (1920, 1080) && t.rounded_refresh_hz() == 60)
-                .or_else(|| {
-                    if !edid.advertises_1080p60() {
-                        return None;
-                    }
-                    // CTA VIC 16, progressive 16:9, positive sync on both axes.
-                    use super::mode::Axis;
-                    Timing::new(
-                        14850,
-                        Axis {
-                            active: 1920,
-                            blank: 280,
-                            front_porch: 88,
-                            sync_width: 44,
-                        },
-                        Axis {
-                            active: 1080,
-                            blank: 45,
-                            front_porch: 4,
-                            sync_width: 5,
-                        },
-                        true,
-                        true,
-                    )
-                    .ok()
-                })?;
+                .or_else(|| edid.cta_1080p60())?;
             timing.ridge_set_mode_body(connector, 0, &[0; 6]).ok()?;
             return Some(Plan {
                 timing,
