@@ -52,13 +52,15 @@ pub enum Error {
     #[error("encrypted control acknowledgment missing after bounded reply drain")]
     MissingControlAck,
     #[error(
-        "request {word:#x}/{subtype:#x} received no authenticated reply echoing counter {counter}"
+        "request {word:#x}/{subtype:#x} received no matching authenticated reply for counter {counter}"
     )]
     MissingReply {
         word: u16,
         subtype: u16,
         counter: u16,
     },
+    #[error("monitor disconnected from dock output {0}")]
+    MonitorDisconnected(u8),
     #[error("control session is unusable after an incomplete transaction")]
     Poisoned,
 }
@@ -229,6 +231,68 @@ struct Reply {
     body: Vec<u8>,
 }
 
+fn describe_replies(replies: &[Reply]) -> String {
+    if replies.is_empty() {
+        return "nothing".into();
+    }
+    let mut list: Vec<String> = replies
+        .iter()
+        .take(8)
+        .map(|r| {
+            let seal = if r.sealed { "" } else { " unsealed" };
+            format!("{:#x}/{:#x} counter {}{seal}", r.word, r.subtype, r.counter)
+        })
+        .collect();
+    if replies.len() > list.len() {
+        list.push(format!("{} more", replies.len() - list.len()));
+    }
+    list.join(", ")
+}
+
+// Observe a late sink-state reply only after the normal request has failed.
+// Never extend the acceptance deadline or retry a command on this session.
+fn late_marker_wait(word: u16, subtype: u16, elapsed: Duration) -> Option<Duration> {
+    if (word, subtype) != (0x16, 0x2e) {
+        return None;
+    }
+    let remaining = Duration::from_millis(500).saturating_sub(elapsed);
+    (!remaining.is_zero()).then_some(remaining)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ReplyPolicy {
+    Drain,
+    Required,
+    PresenceSample,
+}
+
+/// Keep the same pairing rule at the batch boundary, in the drain loop and
+/// when committing the request. A matching counter on another kind of
+/// notification is not a set-mode response.
+#[derive(Clone, Copy)]
+struct ExpectedReply {
+    counter: u16,
+    mode: bool,
+    presence: bool,
+}
+impl ExpectedReply {
+    fn new(counter: u16, word: u16, subtype: u16) -> Self {
+        Self {
+            counter,
+            mode: (word, subtype) == (0x48, 0x22),
+            presence: (word, subtype) == (0x15, 0x20),
+        }
+    }
+    fn matches(self, reply: &Reply) -> bool {
+        reply.sealed
+            && reply.counter == self.counter
+            && (!self.presence
+                || (reply.word == 0x44 && reply.subtype == 0x20 && reply.body.len() >= 27))
+            && (!self.mode
+                || (reply.word == 0x14 && reply.subtype == 0x22 && reply.body.len() >= 22))
+    }
+}
+
 impl ControlSession {
     pub fn counters(&self) -> (u16, u32) {
         (self.next_counter, self.block_counter)
@@ -273,7 +337,7 @@ impl ControlSession {
         body: Vec<u8>,
         wait: Duration,
     ) -> Result<Vec<Reply>, Error> {
-        self.request_with_reply(word, subtype, body, wait, false)
+        self.request_with_reply(word, subtype, body, wait, ReplyPolicy::Drain)
     }
 
     fn request_paired(
@@ -282,7 +346,13 @@ impl ControlSession {
         subtype: u16,
         body: Vec<u8>,
     ) -> Result<Vec<Reply>, Error> {
-        self.request_with_reply(word, subtype, body, Duration::from_millis(64), true)
+        self.request_with_reply(
+            word,
+            subtype,
+            body,
+            Duration::from_millis(64),
+            ReplyPolicy::Required,
+        )
     }
 
     fn request_with_reply(
@@ -291,7 +361,7 @@ impl ControlSession {
         subtype: u16,
         mut body: Vec<u8>,
         wait: Duration,
-        paired: bool,
+        policy: ReplyPolicy,
     ) -> Result<Vec<Reply>, Error> {
         if self.poisoned {
             return Err(Error::Poisoned);
@@ -330,29 +400,47 @@ impl ControlSession {
             .authentication
             .seal_control(self.block_counter, auxiliary, &body)?;
         self.poisoned = true;
+        let sent = std::time::Instant::now();
         self.link.send("encrypted control request EP02", &raw)?;
         self.next_counter = next;
         self.block_counter = block_next;
-        let replies = self.drain_until(wait, paired.then_some(counter))?;
-        if paired
-            && !replies
-                .iter()
-                .any(|reply| reply.sealed && reply.counter == counter)
-        {
-            return Err(Error::MissingReply {
-                word,
-                subtype,
-                counter,
-            });
-        }
-        if word == 0x48 {
-            for reply in replies
-                .iter()
-                .filter(|reply| reply.sealed && reply.counter == counter)
-            {
-                // Mode-reply metadata only: no authentication/key payloads.
-                eprintln!("mode reply request_counter={counter} word={:#x} subtype={:#x} bytes={} status={:02x?}",
-                    reply.word, reply.subtype, reply.body.len(), reply.body.get(22..26));
+        let expected =
+            (policy != ReplyPolicy::Drain).then(|| ExpectedReply::new(counter, word, subtype));
+        let replies = self.drain_until(wait, expected)?;
+        if let Some(expected) = expected.filter(|_| policy == ReplyPolicy::Required) {
+            let Some(reply) = replies.iter().find(|r| expected.matches(r)) else {
+                // Silence and a wrong reply need different fixes; say which one happened.
+                eprintln!(
+                    "request {word:#x}/{subtype:#x} counter {counter}: no match {} ms after send; received {}",
+                    sent.elapsed().as_millis(),
+                    describe_replies(&replies)
+                );
+                if let Some(extra) = late_marker_wait(word, subtype, sent.elapsed()) {
+                    // This drain only reads. The failed session stays poisoned
+                    // regardless of what the device returns during observation.
+                    match self.drain_until(extra, Some(expected)) {
+                        Ok(late) => eprintln!(
+                            "marker counter {counter} after {} ms: late_match={} received {}",
+                            sent.elapsed().as_millis(),
+                            late.iter().any(|r| expected.matches(r)),
+                            describe_replies(&late)
+                        ),
+                        Err(error) => {
+                            eprintln!("marker counter {counter} observation failed: {error}")
+                        }
+                    }
+                }
+                return Err(Error::MissingReply {
+                    word,
+                    subtype,
+                    counter,
+                });
+            };
+            if expected.mode {
+                // A short 0x14 reply has no declared payload after its header.
+                // Padded trailing bytes are not proof of a trained display link.
+                eprintln!("mode reply request_counter={counter} word={:#x} subtype={:#x} bytes={}; panel signal unverified",
+                    reply.word, reply.subtype, reply.body.len());
             }
         }
         self.poisoned = false;
@@ -369,7 +457,7 @@ impl ControlSession {
     fn drain_until(
         &mut self,
         first_wait: Duration,
-        stop_at: Option<u16>,
+        stop_at: Option<ExpectedReply>,
     ) -> Result<Vec<Reply>, Error> {
         let deadline = std::time::Instant::now() + first_wait;
         let mut replies = Vec::new();
@@ -419,8 +507,8 @@ impl ControlSession {
                 return Err(Error::ControlReplyBudget { examined });
             }
             let (decoded, tail) = self.authentication.decode_batch(&raw, stop_at)?;
-            let matched = stop_at
-                .is_some_and(|counter| decoded.iter().any(|r| r.sealed && r.counter == counter));
+            let matched =
+                stop_at.is_some_and(|expected| decoded.iter().any(|r| expected.matches(r)));
             replies.extend(decoded);
             if let Some(tail) = tail {
                 self.pending.push_front(tail);
@@ -437,7 +525,7 @@ impl AuthenticatedSession {
     fn decode_batch(
         &self,
         raw: &[u8],
-        stop_at: Option<u16>,
+        stop_at: Option<ExpectedReply>,
     ) -> Result<(Vec<Reply>, Option<Vec<u8>>), Error> {
         let mut decoded = Vec::new();
         let mut remaining = raw;
@@ -446,7 +534,7 @@ impl AuthenticatedSession {
             let frame = &remaining[..remaining.len() - rest.len()];
             remaining = rest;
             if let Some(reply) = self.decode_reply(envelope, frame)? {
-                let matched = reply.sealed && stop_at == Some(reply.counter);
+                let matched = stop_at.is_some_and(|expected| expected.matches(&reply));
                 decoded.push(reply);
                 if matched {
                     return Ok((decoded, (!rest.is_empty()).then(|| rest.to_vec())));
@@ -680,6 +768,42 @@ mod tests {
     }
 
     #[test]
+    fn late_observation_is_bounded_and_only_for_sink_state() {
+        let normal = Duration::from_millis(64);
+        assert_eq!(
+            late_marker_wait(0x16, 0x2e, normal),
+            Some(Duration::from_millis(436))
+        );
+        for (word, subtype) in [(0x16, 0x2f), (0x16, 0x75), (0x48, 0x22), (0x14, 0x2e)] {
+            assert_eq!(late_marker_wait(word, subtype, normal), None);
+        }
+        for ms in [500, 501, 1000] {
+            assert_eq!(
+                late_marker_wait(0x16, 0x2e, Duration::from_millis(ms)),
+                None
+            );
+        }
+    }
+
+    #[test]
+    fn missing_reply_report_tells_silence_from_a_wrong_reply() {
+        assert_eq!(describe_replies(&[]), "nothing");
+        let reply = |sealed, counter| Reply {
+            sealed,
+            word: 0x14,
+            subtype: 0x2f,
+            counter,
+            body: Vec::new(),
+        };
+        assert_eq!(
+            describe_replies(&[reply(true, 214), reply(false, 215)]),
+            "0x14/0x2f counter 214, 0x14/0x2f counter 215 unsealed"
+        );
+        let burst: Vec<_> = (0..50).map(|i| reply(true, i)).collect();
+        assert!(describe_replies(&burst).ends_with("counter 7, 42 more"));
+    }
+
+    #[test]
     fn encrypted_reply_requires_valid_mac_envelope_and_counter() {
         let session = fixture();
         let plaintext = [0x4c, 0, 0, 0, 9, 0, 0, 0, 1, 2, 3];
@@ -723,7 +847,9 @@ mod tests {
         let matched = incoming(10, 1);
         let later = incoming(11, 2);
         let batch = [first, clear, matched, later.clone()].concat();
-        let (replies, tail) = session.decode_batch(&batch, Some(10)).unwrap();
+        let (replies, tail) = session
+            .decode_batch(&batch, Some(ExpectedReply::new(10, 0x14, 0x0c)))
+            .unwrap();
         assert_eq!(
             replies
                 .iter()
@@ -733,14 +859,50 @@ mod tests {
         );
         assert_eq!(tail.as_deref(), Some(later.as_slice()));
         let (next, tail) = session
-            .decode_batch(tail.as_ref().unwrap(), Some(11))
+            .decode_batch(
+                tail.as_ref().unwrap(),
+                Some(ExpectedReply::new(11, 0x14, 0x0c)),
+            )
             .unwrap();
         assert_eq!(next.len(), 1);
         assert_eq!(next[0].counter, 11);
         assert!(tail.is_none());
         let mut corrupt = batch;
         corrupt[17] ^= 1;
-        assert!(session.decode_batch(&corrupt, Some(10)).is_err());
+        assert!(session
+            .decode_batch(&corrupt, Some(ExpectedReply::new(10, 0x14, 0x0c)))
+            .is_err());
+    }
+
+    #[test]
+    fn mode_pairing_skips_same_counter_notifications_and_preserves_tail() {
+        let session = fixture();
+        let incoming = |word: u16, subtype: u16, len: usize, sequence: u32| {
+            let mut body = vec![0; len];
+            body[0..2].copy_from_slice(&word.to_le_bytes());
+            body[2..4].copy_from_slice(&subtype.to_le_bytes());
+            body[4..6].copy_from_slice(&10u16.to_le_bytes());
+            let mut raw = session.seal_control(sequence, 10, &body).unwrap();
+            raw[8] = 0x45;
+            raw
+        };
+        let expected = ExpectedReply::new(10, 0x48, 0x22);
+        let unrelated = [
+            incoming(0x14, 0x0c, 32, 0),
+            incoming(0x44, 0x22, 32, 1),
+            incoming(0x14, 0x22, 8, 2),
+        ]
+        .concat();
+        let (ignored, tail) = session.decode_batch(&unrelated, Some(expected)).unwrap();
+        assert_eq!(ignored.len(), 3);
+        assert!(!ignored.iter().any(|r| expected.matches(r)));
+        assert!(tail.is_none());
+        let later = incoming(0x14, 0x75, 32, 4);
+        let batch = [unrelated, incoming(0x14, 0x22, 32, 3), later.clone()].concat();
+        let (replies, tail) = session.decode_batch(&batch, Some(expected)).unwrap();
+        assert_eq!(replies.len(), 4);
+        assert!(expected.matches(replies.last().unwrap()));
+        assert_eq!(tail, Some(later));
     }
 
     #[test]

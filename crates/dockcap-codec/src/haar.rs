@@ -9,7 +9,9 @@ mod strip;
 
 use super::RidgeProfile;
 
-pub use strip::{encode_strip, Error, Strip, PACKING_NAME};
+pub use strip::{
+    encode_solid_strip, encode_strip, encode_strip_reusing, Error, Strip, PACKING_NAME,
+};
 
 /// Unquantized wire-order coefficients for one 8×8 block. Alpha is ignored.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -217,9 +219,9 @@ mod tests {
             });
             let coefficients = analyze_bgra_block(&pixels);
             assert_eq!(coefficients.y[0], 8160);
-            for i in 1..64 {
+            for (i, &value) in coefficients.y.iter().enumerate().skip(1) {
                 assert_eq!(
-                    coefficients.y[i],
+                    value,
                     if (16 + axis * 16..32 + axis * 16).contains(&i) {
                         -510
                     } else {

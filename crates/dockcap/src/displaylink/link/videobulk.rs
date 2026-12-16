@@ -2,13 +2,10 @@
 //! cleanup deadline; callers poison the stream and may retry cleanup explicitly.
 
 use nusb::{
-    transfer::{Bulk, Out, TransferError},
+    transfer::{Buffer, Bulk, Out, TransferError},
     Endpoint,
 };
-use std::{
-    collections::VecDeque,
-    time::{Duration, Instant},
-};
+use std::time::{Duration, Instant};
 
 const TRANSFER_CHUNK_BYTES: usize = 65536;
 const SYNC_WINDOW_TRANSFERS: usize = 8;
@@ -57,23 +54,89 @@ trait Queue {
     fn pending(&self) -> usize;
     fn wait(&mut self, timeout: Duration) -> Option<Receipt>;
     fn cancel(&mut self);
+    fn completed(&mut self, _chunks: usize) {}
 }
 
-impl Queue for Endpoint<Bulk, Out> {
+// Per connector, free + submitted never exceeds the high-water mark of
+// the sliding window. No transfer buffer is shared with the frame cache.
+#[derive(Default)]
+struct ChunkPool {
+    free: Vec<Buffer>,
+    small_frames: u8,
+}
+
+impl ChunkPool {
+    fn take(&mut self, bytes: &[u8]) -> Buffer {
+        let mut chunk = self
+            .free
+            .pop()
+            .unwrap_or_else(|| Buffer::new(TRANSFER_CHUNK_BYTES));
+        chunk.extend_from_slice(bytes);
+        chunk
+    }
+
+    fn recycle(&mut self, mut chunk: Buffer) {
+        if chunk.capacity() == TRANSFER_CHUNK_BYTES && self.free.len() < ASYNC_WINDOW_TRANSFERS {
+            chunk.clear();
+            self.free.push(chunk);
+        }
+    }
+
+    // Avoid retaining a whole 2 MiB burst for a stream of small updates.
+    fn completed(&mut self, chunks: usize) {
+        if chunks <= SYNC_WINDOW_TRANSFERS && self.free.len() > SYNC_WINDOW_TRANSFERS {
+            self.small_frames += 1;
+            if self.small_frames == 8 {
+                self.free.truncate(SYNC_WINDOW_TRANSFERS);
+                self.small_frames = 0;
+            }
+        } else {
+            self.small_frames = 0;
+        }
+    }
+}
+
+pub(super) struct VideoEndpoint {
+    endpoint: Endpoint<Bulk, Out>,
+    pool: ChunkPool,
+}
+
+impl VideoEndpoint {
+    pub(super) fn new(endpoint: Endpoint<Bulk, Out>) -> Self {
+        Self {
+            endpoint,
+            pool: ChunkPool::default(),
+        }
+    }
+    pub(super) fn pending(&self) -> usize {
+        self.endpoint.pending()
+    }
+}
+
+impl Queue for VideoEndpoint {
     fn submit(&mut self, bytes: &[u8]) {
-        Endpoint::submit(self, bytes.to_vec().into());
+        self.endpoint.submit(self.pool.take(bytes));
     }
     fn pending(&self) -> usize {
-        Endpoint::pending(self)
+        self.endpoint.pending()
     }
     fn wait(&mut self, timeout: Duration) -> Option<Receipt> {
-        self.wait_next_complete(timeout).map(|c| Receipt {
+        let c = self.endpoint.wait_next_complete(timeout)?;
+        // Cancellation never returns storage until the endpoint reaps it.
+        if c.status.is_ok() {
+            self.pool.recycle(c.buffer);
+        }
+        Some(Receipt {
             actual: c.actual_len,
             status: c.status,
         })
     }
     fn cancel(&mut self) {
-        self.cancel_all();
+        self.endpoint.cancel_all();
+        self.pool = ChunkPool::default();
+    }
+    fn completed(&mut self, chunks: usize) {
+        self.pool.completed(chunks);
     }
 }
 
@@ -93,7 +156,6 @@ fn cleanup(queue: &mut impl Queue) -> usize {
 /// the original bytes until completion; the endpoint owns at most ASYNC_WINDOW_TRANSFERS
 /// chunk copies. No frame-sized staging copy or producer backlog is retained.
 pub(super) struct PendingFrame {
-    pending_lengths: VecDeque<usize>,
     frame_bytes: usize,
     submitted_bytes: usize,
     acknowledged: usize,
@@ -103,14 +165,19 @@ pub(super) struct PendingFrame {
 }
 
 impl PendingFrame {
+    // FIFO transfers are all full-sized except the final tail. The byte
+    // counters therefore describe the entire ledger without a per-frame Vec.
+    fn pending_count(&self) -> usize {
+        (self.submitted_bytes - self.acknowledged).div_ceil(TRANSFER_CHUNK_BYTES)
+    }
+
     fn fill(&mut self, queue: &mut impl Queue, bytes: &[u8]) {
         while self.submitted_bytes < self.frame_bytes
-            && self.pending_lengths.len() < self.window_transfers
+            && self.pending_count() < self.window_transfers
         {
             let end = self.submitted_bytes
                 + (self.frame_bytes - self.submitted_bytes).min(TRANSFER_CHUNK_BYTES);
             queue.submit(&bytes[self.submitted_bytes..end]);
-            self.pending_lengths.push_back(end - self.submitted_bytes);
             self.submitted_bytes = end;
         }
     }
@@ -136,7 +203,6 @@ fn begin_with_window(
         });
     }
     let mut pending = PendingFrame {
-        pending_lengths: VecDeque::with_capacity(window_transfers),
         frame_bytes: bytes.len(),
         submitted_bytes: 0,
         acknowledged: 0,
@@ -207,7 +273,7 @@ fn finish(
     // Endpoint pending includes completed-but-unreaped transfers. Exact equality
     // therefore proves each completion still belongs to this frame ledger.
     loop {
-        let expected_pending = pending.pending_lengths.len();
+        let expected_pending = pending.pending_count();
         let actual_pending = queue.pending();
         if actual_pending != expected_pending {
             return Err(fail_frame(
@@ -222,6 +288,7 @@ fn finish(
         }
         if expected_pending == 0 {
             debug_assert_eq!(pending.acknowledged, pending.frame_bytes);
+            queue.completed(pending.frame_bytes.div_ceil(TRANSFER_CHUNK_BYTES));
             return Ok(true);
         }
         let remaining = pending.deadline.saturating_duration_since(Instant::now());
@@ -230,10 +297,8 @@ fn finish(
             None if !wait && !remaining.is_zero() => return Ok(false),
             None => Cause::Timeout,
             Some(receipt) => {
-                let expected = pending
-                    .pending_lengths
-                    .pop_front()
-                    .expect("validated nonempty completion ledger");
+                let expected =
+                    (pending.frame_bytes - pending.acknowledged).min(TRANSFER_CHUNK_BYTES);
                 match receipt.status {
                     Err(source) => Cause::Transfer {
                         source,
@@ -258,14 +323,14 @@ fn finish(
 }
 
 pub(super) fn begin_frame(
-    endpoint: &mut Endpoint<Bulk, Out>,
+    endpoint: &mut VideoEndpoint,
     bytes: &[u8],
 ) -> Result<PendingFrame, Failure> {
     begin(endpoint, bytes)
 }
 
 pub(super) fn finish_frame(
-    endpoint: &mut Endpoint<Bulk, Out>,
+    endpoint: &mut VideoEndpoint,
     pending: &mut PendingFrame,
     bytes: &[u8],
     wait: bool,
@@ -273,24 +338,60 @@ pub(super) fn finish_frame(
     finish(endpoint, pending, bytes, wait)
 }
 
-pub(super) fn send_frame(
-    endpoint: &mut Endpoint<Bulk, Out>,
-    bytes: &[u8],
-) -> Result<usize, Failure> {
+pub(super) fn send_frame(endpoint: &mut VideoEndpoint, bytes: &[u8]) -> Result<usize, Failure> {
     // No per-chunk ZLP: intermediate full packets belong to the same frame.
     // Ridge's published profile does not split full-packet final tails either.
     send(endpoint, bytes)
 }
 
-pub(super) fn retry_cleanup(endpoint: &mut Endpoint<Bulk, Out>) -> usize {
+pub(super) fn retry_cleanup(endpoint: &mut VideoEndpoint) -> usize {
     cleanup(endpoint)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::VecDeque;
+
+    #[test]
+    fn pool_reuses_only_returned_chunks_and_resets_tail_length() {
+        let mut pool = ChunkPool::default();
+        let full = vec![0xab; TRANSFER_CHUNK_BYTES];
+        let mut submitted: Vec<_> = (0..ASYNC_WINDOW_TRANSFERS)
+            .map(|_| pool.take(&full))
+            .collect();
+        let first = submitted.pop().unwrap();
+        let ptr = first.as_ptr();
+        pool.recycle(first);
+        for n in 1..=1024 {
+            let tail = pool.take(&full[..n]);
+            assert_eq!(tail.as_ptr(), ptr);
+            assert_eq!(&tail[..], &full[..n]);
+            assert!(pool.free.is_empty());
+            pool.recycle(tail);
+        }
+        for chunk in submitted {
+            assert_eq!(&chunk[..], &full);
+            pool.recycle(chunk);
+        }
+        assert_eq!(pool.free.len(), ASYNC_WINDOW_TRANSFERS);
+        for _ in 0..7 {
+            pool.completed(1);
+        }
+        pool.completed(100);
+        for _ in 0..7 {
+            pool.completed(1);
+        }
+        assert_eq!(pool.free.len(), ASYNC_WINDOW_TRANSFERS);
+        pool.completed(1);
+        assert_eq!(pool.free.len(), SYNC_WINDOW_TRANSFERS);
+    }
+
     #[derive(Default)]
     struct Fake {
+        pool: ChunkPool,
+        allocated: usize,
+        in_flight: VecDeque<Buffer>,
         pending: usize,
         max_pending: usize,
         submitted: Vec<usize>,
@@ -303,8 +404,12 @@ mod tests {
         fn submit(&mut self, bytes: &[u8]) {
             self.pending += 1;
             self.max_pending = self.max_pending.max(self.pending);
-            self.submitted.push(bytes.len());
-            self.stream.extend_from_slice(bytes);
+            self.allocated += usize::from(self.pool.free.is_empty());
+            let chunk = self.pool.take(bytes);
+            self.submitted.push(chunk.len());
+            self.stream.extend_from_slice(&chunk);
+            self.in_flight.push_back(chunk);
+            assert!(self.in_flight.len() + self.pool.free.len() <= ASYNC_WINDOW_TRANSFERS);
         }
         fn pending(&self) -> usize {
             self.pending
@@ -315,13 +420,22 @@ mod tests {
                 actual: 0,
                 status: Err(TransferError::Cancelled),
             }));
-            if receipt.is_some() {
+            if let Some(ref result) = receipt {
                 self.pending -= 1;
+                if let Some(chunk) = self.in_flight.pop_front() {
+                    if result.status.is_ok() {
+                        self.pool.recycle(chunk);
+                    }
+                }
             }
             receipt
         }
         fn cancel(&mut self) {
             self.cancelled = true;
+            self.pool = ChunkPool::default();
+        }
+        fn completed(&mut self, chunks: usize) {
+            self.pool.completed(chunks);
         }
     }
     fn complete(actual: usize) -> Option<Receipt> {
@@ -329,6 +443,27 @@ mod tests {
             actual,
             status: Ok(()),
         })
+    }
+
+    #[test]
+    fn steady_state_refills_reuse_the_window_across_frames_and_tails() {
+        let mut queue = Fake::default();
+        for frame_number in 0..12 {
+            let bytes = vec![frame_number as u8; TRANSFER_CHUNK_BYTES * 40 + 1 + frame_number];
+            queue.stream.clear();
+            let mut frame = begin(&mut queue, &bytes).unwrap();
+            queue.outcomes.extend(
+                bytes
+                    .chunks(TRANSFER_CHUNK_BYTES)
+                    .map(|chunk| complete(chunk.len())),
+            );
+            assert!(finish(&mut queue, &mut frame, &bytes, true).unwrap());
+            assert_eq!(queue.stream, bytes);
+            assert_eq!(queue.allocated, ASYNC_WINDOW_TRANSFERS);
+            assert_eq!(queue.pool.free.len(), ASYNC_WINDOW_TRANSFERS);
+            assert!(queue.in_flight.is_empty());
+        }
+        assert_eq!(queue.submitted.len(), 492);
     }
 
     #[test]

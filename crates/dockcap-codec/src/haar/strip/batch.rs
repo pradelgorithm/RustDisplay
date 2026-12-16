@@ -2,6 +2,14 @@
 use super::{Plane, RidgeProfile};
 use wide::{i16x8, CmpEq};
 
+// The bitstream permits 9 magnitude bits for Y and 10 for chroma.
+// Saturate all eight AC lanes here so the packer needs no per-token clamps.
+#[inline]
+pub(super) fn clamp_ac(value: i16x8, luma: bool) -> i16x8 {
+    let max = if luma { 511 } else { 1023 };
+    value.max(i16x8::splat(-max)).min(i16x8::splat(max))
+}
+
 pub(super) fn quantized_blocks(
     profile: RidgeProfile,
     pixels: &[[u8; 4]; 1024],
@@ -36,8 +44,8 @@ pub(super) fn quantized_blocks(
                 // magnitude <= 16320. Profile construction also bounds the
                 // rounding intermediate before admitting these 16-bit lanes.
                 let mut value = quantizers[index].apply_lanes(coefficients[index]);
-                if luma && index != 0 {
-                    value = value.max(i16x8::splat(-2048)).min(i16x8::splat(2047));
+                if index != 0 {
+                    value = clamp_ac(value, luma);
                 }
                 let zero = value.cmp_eq(i16x8::ZERO);
                 last = zero.blend(last, i16x8::splat(index as i16));

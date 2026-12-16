@@ -1,13 +1,18 @@
 //! Native AppKit UI in Rust. Driver lifecycle and USB work belong to manager.
-use std::{collections::HashSet, ffi::OsString, path::PathBuf};
+use std::{
+    collections::HashSet,
+    ffi::OsString,
+    path::{Path, PathBuf},
+};
 #[cfg(target_os = "macos")]
 mod native;
 const USAGE: &str = r#"usage: dockcap-menubar [--paused] [--driver PATH] [--data-dir PATH]
 
 RustDisplay native macOS menu-bar controller. Starts automatically unless paused.
 
+  --check-access    Print the Screen Recording preflight result and exit (use alone).
   --paused          Open the menu without starting discovery or a driver.
-  --driver PATH     Driver executable (default: dockcap beside this executable).
+  --driver PATH     Driver executable (bundled RustDisplay-USB or local dockcap).
   --data-dir PATH   Settings and logs (default:
                     ~/Library/Application Support/Dock Capture/manager).
 
@@ -19,6 +24,21 @@ struct Args {
     driver: PathBuf,
     data_dir: PathBuf,
 }
+// The packaged app and USB worker share an Activity Monitor search term.
+// Resolve by launcher name so a development build never picks up a stale
+// bundled driver just because both executables happen to be present.
+fn sibling_driver(executable: &Path) -> Result<PathBuf, String> {
+    let name = if executable.file_name().is_some_and(|n| n == "RustDisplay") {
+        "RustDisplay-USB"
+    } else {
+        "dockcap"
+    };
+    Ok(executable
+        .parent()
+        .ok_or("executable has no parent")?
+        .join(name))
+}
+
 impl Args {
     fn parse(values: Vec<OsString>) -> Result<Option<Self>, String> {
         if values.len() == 1 && values[0] == "--help" {
@@ -58,11 +78,9 @@ impl Args {
         }
         let driver = match driver {
             Some(path) => path,
-            None => std::env::current_exe()
-                .map_err(|e| format!("executable path: {e}"))?
-                .parent()
-                .ok_or("executable has no parent")?
-                .join("dockcap"),
+            None => sibling_driver(
+                &std::env::current_exe().map_err(|e| format!("executable path: {e}"))?,
+            )?,
         };
         let data_dir = match data_dir {
             Some(path) => path,
@@ -79,7 +97,16 @@ impl Args {
     }
 }
 fn main() {
-    let args = match Args::parse(std::env::args_os().skip(1).collect()) {
+    let values: Vec<_> = std::env::args_os().skip(1).collect();
+    #[cfg(target_os = "macos")]
+    if values.len() == 1 && values[0] == "--check-access" {
+        println!(
+            "screen_recording_access={}",
+            dockcap::capture::has_screen_recording_access()
+        );
+        return;
+    }
+    let args = match Args::parse(values) {
         Ok(Some(args)) => args,
         Ok(None) => {
             println!("{USAGE}");
@@ -108,6 +135,17 @@ mod tests {
     fn args(values: &[&str]) -> Vec<OsString> {
         values.iter().map(OsString::from).collect()
     }
+    #[test]
+    fn packaged_and_development_launchers_select_their_own_worker() {
+        for (menu, worker) in [
+            ("RustDisplay", "RustDisplay-USB"),
+            ("dockcap-menubar", "dockcap"),
+        ] {
+            let path = Path::new("/app with spaces/Contents/MacOS");
+            assert_eq!(sibling_driver(&path.join(menu)).unwrap(), path.join(worker));
+        }
+    }
+
     #[test]
     fn help_is_read_only_and_paths_are_preserved() {
         assert_eq!(Args::parse(args(&["--help"])).unwrap(), None);

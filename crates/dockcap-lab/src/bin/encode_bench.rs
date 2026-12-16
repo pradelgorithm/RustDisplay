@@ -2,6 +2,7 @@
 use dockcap::displaylink::video::{
     encode_frame, BgraSurface, DamageEncoder, FrameEncoder, FrameKind,
 };
+use dockcap::{DirtyRegion, FrameMeta, PixelFormat, Rect};
 use dockcap_codec::RidgeProfile;
 use dockcap_lab::{frame_fixture, FramePattern};
 use std::{hint::black_box, time::Instant};
@@ -24,13 +25,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     | "cached-moving"
                     | "uncached-moving"
                     | "damage-moving"
+                    | "damage-hinted-moving"
+                    | "damage-hinted-full-motion"
                     | "cached-full-motion"
                     | "damage-full-motion"
                     | "uncached-full-motion"
             )
         })
     {
-        return Err("usage: encode_bench [--profile balanced|chroma-detail] WIDTH HEIGHT black|desktop|noise WARM_SAMPLES [cached-static|cached-moving|uncached-moving|damage-moving|cached-full-motion|damage-full-motion|uncached-full-motion]".into());
+        return Err("usage: encode_bench [--profile balanced|chroma-detail] WIDTH HEIGHT black|desktop|noise WARM_SAMPLES [cached-static|cached-moving|uncached-moving|damage-moving|damage-hinted-moving|damage-hinted-full-motion|cached-full-motion|damage-full-motion|uncached-full-motion]".into());
     }
     let width = args[0].parse::<u16>()?;
     let height = args[1].parse::<u16>()?;
@@ -60,8 +63,38 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 pixel[2] = pixel[2].wrapping_add(11);
             }
         }
-        let surface = BgraSurface::new(width, height, usize::from(width) * 4, &source)?;
         let start = Instant::now();
+        let meta;
+        let surface = if args.get(4).is_some_and(|s| s.starts_with("damage-hinted-")) {
+            let bounds = Rect::new(0.0, 0.0, f64::from(width), f64::from(height));
+            let stripe = (frame as usize * 64) % usize::from(width);
+            let dirty = if args[4].ends_with("-moving") {
+                let rect = Rect::new(
+                    stripe as f64,
+                    0.0,
+                    (usize::from(width) - stripe).min(64) as f64,
+                    f64::from(height),
+                );
+                DirtyRegion::from_rects([rect], bounds, 16)
+            } else {
+                DirtyRegion::full(bounds)
+            };
+            meta = FrameMeta {
+                display_id: 1,
+                sequence: u64::from(frame),
+                width: usize::from(width),
+                height: usize::from(height),
+                bytes_per_row: usize::from(width) * 4,
+                format: PixelFormat::Bgra8,
+                presentation_time: Some(std::time::Duration::from_nanos(
+                    u64::from(frame) * 16_666_667,
+                )),
+                dirty,
+            };
+            BgraSurface::from_capture(&meta, &source)?
+        } else {
+            BgraSurface::new(width, height, usize::from(width) * 4, &source)?
+        };
         if args.get(4).is_some_and(|s| s.starts_with("damage-")) {
             let update = damage
                 .prepare(

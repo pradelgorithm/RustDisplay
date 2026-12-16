@@ -26,12 +26,13 @@ use objc2_core_foundation::{kCFRunLoopDefaultMode, CFArray, CFRunLoop, CFRunLoop
 use objc2_core_media::{CMSampleBuffer, CMTime};
 use objc2_core_video::{kCVReturnSuccess, CVPixelBuffer, CVPixelBufferLockFlags};
 use objc2_foundation::{
-    NSArray, NSDictionary, NSError, NSNumber, NSObject, NSObjectProtocol, NSString,
+    NSArray, NSDictionary, NSError, NSNumber, NSObject, NSObjectProtocol, NSString, NSValue,
 };
 use objc2_screen_capture_kit::{
     SCContentFilter, SCDisplay, SCFrameStatus, SCShareableContent, SCStream, SCStreamConfiguration,
-    SCStreamDelegate, SCStreamFrameInfoDirtyRects, SCStreamFrameInfoStatus, SCStreamOutput,
-    SCStreamOutputType, SCWindow,
+    SCStreamDelegate, SCStreamFrameInfoContentScale, SCStreamFrameInfoDirtyRects,
+    SCStreamFrameInfoScaleFactor, SCStreamFrameInfoStatus, SCStreamOutput, SCStreamOutputType,
+    SCWindow,
 };
 
 use crate::display::{display_info, DisplayId};
@@ -125,6 +126,7 @@ struct ReceiverState {
     counters: Counters,
     timing: Mutex<timing::Tracker>,
     sequence: AtomicU64,
+    last_scale: Mutex<Option<(f64, f64)>>,
     max_dirty_rects: usize,
     ended: AtomicBool,
 }
@@ -140,6 +142,9 @@ impl ReceiverState {
     }
 
     fn handle_sample(&self, sample: &CMSampleBuffer) {
+        // Count even skipped callbacks. A gap breaks the reference frame
+        // for incremental consumers without affecting delivery counters.
+        let sequence = self.sequence.fetch_add(1, Ordering::Relaxed);
         // SAFETY: `sample` is a live buffer for the duration of the callback.
         let (valid, ready) = unsafe { (sample.is_valid(), sample.data_is_ready()) };
         if !valid || !ready {
@@ -176,15 +181,19 @@ impl ReceiverState {
         };
         let (width, height) = (locked.width, locked.height);
         let bounds = Rect::new(0.0, 0.0, width as f64, height as f64);
-        let dirty = match attachments.dirty {
-            DirtyInfo::Absent => DirtyRegion::default(),
-            // Damage that cannot be understood is treated as the whole frame, never as none.
-            DirtyInfo::Unparseable => DirtyRegion::full(bounds),
-            DirtyInfo::Rects(rects) => DirtyRegion::from_rects(rects, bounds, self.max_dirty_rects),
-        };
+        let previous = std::mem::replace(
+            &mut *self.last_scale.lock().unwrap_or_else(|e| e.into_inner()),
+            attachments.scale,
+        );
+        let dirty = pixel_damage(
+            attachments.dirty,
+            bounds,
+            self.max_dirty_rects,
+            attachments.scale.is_some() && previous == attachments.scale,
+        );
         let meta = FrameMeta {
             display_id: self.display,
-            sequence: self.sequence.fetch_add(1, Ordering::Relaxed),
+            sequence,
             width,
             height,
             bytes_per_row: locked.bytes_per_row,
@@ -312,12 +321,14 @@ enum DirtyInfo {
 }
 
 struct Attachments {
+    scale: Option<(f64, f64)>,
     status: Option<SCFrameStatus>,
     dirty: DirtyInfo,
 }
 
 fn frame_attachments(sample: &CMSampleBuffer, max_dirty_rects: usize) -> Attachments {
     let absent = Attachments {
+        scale: None,
         status: None,
         dirty: DirtyInfo::Absent,
     };
@@ -337,22 +348,69 @@ fn frame_attachments(sample: &CMSampleBuffer, max_dirty_rects: usize) -> Attachm
         .and_then(|v| v.downcast::<NSNumber>().ok())
         .map(|n| SCFrameStatus(n.integerValue()));
 
+    // Dirty rectangles are already in pixels. A changed display or
+    // content scale invalidates the previous pixel mapping, even at the
+    // same output dimensions.
+    let number = |key: &NSString| {
+        info.objectForKey(key)
+            .and_then(|v| v.downcast::<NSNumber>().ok())
+            .map(|n| n.doubleValue())
+            .filter(|v| v.is_finite() && *v > 0.0)
+    };
+    // SAFETY: these framework keys are available with SCStream.
+    let scale =
+        unsafe { number(SCStreamFrameInfoScaleFactor).zip(number(SCStreamFrameInfoContentScale)) };
     let dirty = match unsafe { info.objectForKey(SCStreamFrameInfoDirtyRects) } {
         None => DirtyInfo::Absent,
         Some(value) => match value.downcast::<NSArray<AnyObject>>() {
             Err(_) => DirtyInfo::Unparseable,
             Ok(list) => bounded_dirty_rects(
-                (0..list.count()).map(|index| {
-                    list.objectAtIndex(index)
-                        .downcast::<NSDictionary>()
-                        .ok()
-                        .and_then(|dict| rect_from_dictionary(&dict))
-                }),
+                (0..list.count()).map(|index| attachment_rect(&list.objectAtIndex(index))),
                 max_dirty_rects,
             ),
         },
     };
-    Attachments { status, dirty }
+    Attachments {
+        status,
+        dirty,
+        scale,
+    }
+}
+
+fn attachment_rect(value: &AnyObject) -> Option<Rect> {
+    if let Some(dict) = value.downcast_ref::<NSDictionary>() {
+        return rect_from_dictionary(dict);
+    }
+    let rect = value.downcast_ref::<NSValue>()?.get_rect()?;
+    Some(Rect::new(
+        rect.origin.x,
+        rect.origin.y,
+        rect.size.width,
+        rect.size.height,
+    ))
+}
+
+fn pixel_damage(dirty: DirtyInfo, bounds: Rect, limit: usize, stable_scale: bool) -> DirtyRegion {
+    match dirty {
+        DirtyInfo::Absent => DirtyRegion::default(),
+        // Validate the whole list before the generic normalizer can clip
+        // or discard a bad entry and turn unknown damage into a partial hint.
+        DirtyInfo::Rects(rects)
+            if stable_scale
+                && rects.iter().all(|r| {
+                    r.is_valid()
+                        && r.x >= 0.0
+                        && r.y >= 0.0
+                        && r.right() <= bounds.width
+                        && r.bottom() <= bounds.height
+                        && r.right() > r.x
+                        && r.bottom() > r.y
+                }) =>
+        {
+            DirtyRegion::from_rects(rects, bounds, limit)
+        }
+        _ => DirtyRegion::full(bounds),
+    }
 }
 
 // Apply the capture policy before allocating or interpreting a potentially
@@ -647,8 +705,8 @@ pub fn has_screen_recording_access() -> bool {
     objc2_core_graphics::CGPreflightScreenCaptureAccess()
 }
 
-/// Request authorization for the calling app. Invoke only for an explicit
-/// application launch or Start action, never from automatic retry supervision.
+/// Request authorization only from an explicit access action. Launch,
+/// Start and automatic retries use the read-only preflight.
 pub fn request_screen_recording_access() -> bool {
     objc2_core_graphics::CGRequestScreenCaptureAccess()
 }
@@ -692,6 +750,7 @@ impl CaptureSession {
             counters: Counters::default(),
             timing: Mutex::new(timing::Tracker::default()),
             sequence: AtomicU64::new(0),
+            last_scale: Mutex::new(None),
             max_dirty_rects: config.max_dirty_rects,
             ended: AtomicBool::new(false),
         });
@@ -996,6 +1055,7 @@ mod tests {
             counters: Counters::default(),
             timing: Mutex::new(timing::Tracker::default()),
             sequence: AtomicU64::new(0),
+            last_scale: Mutex::new(None),
             max_dirty_rects: 16,
             ended: AtomicBool::new(false),
         });
@@ -1021,6 +1081,36 @@ mod tests {
         state.end_once();
         assert_eq!(*calls.lock().unwrap(), ["frame", "frame done", "end"]);
         assert_eq!(state.snapshot().frames_delivered, 1);
+    }
+
+    #[test]
+    fn typed_rectangles_are_checked_and_bad_or_rescaled_lists_force_full_damage() {
+        let value = NSValue::new(objc2_foundation::NSRect::new(
+            objc2_foundation::NSPoint::new(10.25, 1.0),
+            objc2_foundation::NSSize::new(5.5, 12.0),
+        ));
+        let rect = Rect::new(10.25, 1., 5.5, 12.);
+        assert_eq!(attachment_rect(&value), Some(rect));
+        assert_eq!(attachment_rect(&NSValue::new(4i32)), None);
+        let bounds = Rect::new(0., 0., 128., 64.);
+        assert_eq!(
+            pixel_damage(DirtyInfo::Rects(vec![rect]), bounds, 16, true).rects(),
+            &[rect]
+        );
+        assert_eq!(
+            pixel_damage(DirtyInfo::Rects(vec![rect]), bounds, 16, false).rects(),
+            &[bounds]
+        );
+        for bad in [
+            Rect::new(f64::NAN, 0., 1., 1.),
+            Rect::new(127., 0., 2., 1.),
+            Rect::new(1., 1., -1., 1.),
+        ] {
+            assert_eq!(
+                pixel_damage(DirtyInfo::Rects(vec![rect, bad]), bounds, 16, true).rects(),
+                &[bounds]
+            );
+        }
     }
 
     #[test]

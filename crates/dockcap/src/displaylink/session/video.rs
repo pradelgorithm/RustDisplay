@@ -15,6 +15,8 @@ pub(super) struct ActiveVideo {
     next_frame: u32,
     training_until: Instant,
     last_status: Instant,
+    next_probe: Option<Instant>,
+    presence: downstream::PresenceWatch,
     encoder: codec::DamageEncoder,
     performance: FramePerformance,
     next_replay: Instant,
@@ -139,7 +141,7 @@ impl ControlSession {
         self.video_profile = profile;
         Ok(())
     }
-    fn marker(&mut self, connector: u8, subtype: u16, state: u8) -> Result<(), Error> {
+    pub(super) fn marker(&mut self, connector: u8, subtype: u16, state: u8) -> Result<(), Error> {
         let mut body = vec![0; 32];
         body[22] = connector;
         body[23] = state;
@@ -216,13 +218,27 @@ impl ControlSession {
         let mode = timing.ridge_set_mode_body(connector, 0, &token)?;
         let mut next_frame = 1u32;
         let mut video_started = Instant::now();
+        // (marker, state, sent ms, reply ms), all measured from the mode request.
+        let mut window = Vec::with_capacity(8);
+        let mut mode_sent = false;
+        let mut mode_replied = None;
         let transaction = (|| -> Result<(), Error> {
             self.marker(connector, 0x2f, 1)?;
             self.marker(connector, 0x2e, 3)?;
             self.status()?;
             let anchor = Instant::now();
+            mode_sent = true;
             self.request_paired(0x48, 0x22, mode.to_vec())?;
+            mode_replied = Some(anchor.elapsed().as_millis());
             self.status()?;
+            let mut timed_marker = |session: &mut Self, offset, subtype, state| {
+                wait_offset(anchor, offset);
+                let sent = anchor.elapsed().as_millis();
+                let result = session.marker(connector, subtype, state);
+                let reply = result.is_ok().then(|| anchor.elapsed().as_millis());
+                window.push((subtype, state, sent, reply));
+                result
+            };
             for (offset, subtype, state) in [
                 (5, 0x2f, 1),
                 (9, 0x2e, 0),
@@ -231,8 +247,7 @@ impl ControlSession {
                 (20, 0x2f, 1),
                 (26, 0x2e, 0),
             ] {
-                wait_offset(anchor, offset);
-                self.marker(connector, subtype, state)?;
+                timed_marker(self, offset, subtype, state)?;
                 if offset == 20 {
                     self.status()?;
                 }
@@ -244,10 +259,10 @@ impl ControlSession {
             let video_anchor = Instant::now();
             video_started = video_anchor;
             self.link.send_video(connector, &opening)?;
-            wait_offset(video_anchor, 13);
-            self.marker(connector, 0x2f, 0)?;
-            wait_offset(video_anchor, 15);
-            self.marker(connector, 0x2e, 0)?;
+            // Both close deadlines are measured from the mode request. A late
+            // opening frame has already consumed some or all of that interval.
+            timed_marker(self, 123, 0x2f, 0)?;
+            timed_marker(self, 125, 0x2e, 0)?;
             // Ridge has a dedicated video endpoint and keeps its carrier
             // flowing for the publication's400ms tail, including static input.
             let tail_deadline = Instant::now() + Duration::from_millis(400);
@@ -262,6 +277,9 @@ impl ControlSession {
             }
             Ok(())
         })();
+        if mode_sent {
+            eprintln!("{}", describe_mode_window(mode_replied, &window));
+        }
         if transaction.is_err() {
             self.poisoned = true;
             return transaction;
@@ -273,6 +291,8 @@ impl ControlSession {
             next_frame,
             training_until: video_started + Duration::from_secs(3),
             last_status: video_started,
+            next_probe: Some(video_started + Duration::from_secs(4)),
+            presence: downstream::PresenceWatch::default(),
             encoder: codec::DamageEncoder::new(profile, max_output_bytes),
             performance: FramePerformance::new(),
             next_replay: Instant::now() + frame_interval,
@@ -336,7 +356,7 @@ impl ControlSession {
                 .as_mut()
                 .unwrap()
                 .encoder
-                .refresh_input(surface, connector)?
+                .refresh_for_frame(surface, connector, training)?
         } else {
             None
         };
@@ -534,6 +554,29 @@ impl ControlSession {
                 active.last_status = now;
             }
         }
+        // Status and heartbeat replies confirm the dock alone. Sample the
+        // active socket even while the desktop is idle. Do not reprobe EDID
+        // or change the downstream power state during scanout.
+        for connector in 0..2u8 {
+            let index = usize::from(connector);
+            if !self.video[index]
+                .as_ref()
+                .and_then(|v| v.next_probe)
+                .is_some_and(|when| Instant::now() >= when)
+            {
+                continue;
+            }
+            let sample = self.sample_presence(connector)?;
+            let active = self.video[index]
+                .as_mut()
+                .ok_or(Error::Verify("missing probe owner"))?;
+            active.next_probe = Some(Instant::now() + Duration::from_millis(1500));
+            active.presence.observe(connector, sample);
+            if active.presence.disconnected() {
+                active.next_probe = None;
+                return Err(Error::MonitorDisconnected(connector));
+            }
+        }
         if self.damage_updates {
             for connector in 0..2u8 {
                 let Some(active) = self.video[usize::from(connector)].as_mut() else {
@@ -568,11 +611,18 @@ impl ControlSession {
         self.finish_update(connector, true)?;
         let active = self
             .video
-            .get(usize::from(connector))
+            .get_mut(usize::from(connector))
             .ok_or(Error::Verify("invalid connector"))?;
         let Some(active) = active else {
             return Ok(());
         };
+        active.next_probe = None;
+        if active.presence.disconnected() {
+            // No sink to blank. A power-down here can strand a later replug.
+            self.video[usize::from(connector)] = None;
+            self.heads.retain(|head| head.connector != connector);
+            return Ok(());
+        }
         let (width, height) = active.timing.dimensions();
         let black = BgraSurface::solid(width, height, [0, 0, 0, 255])?;
         let transaction = (|| -> Result<(), Error> {
@@ -609,6 +659,26 @@ impl ControlSession {
     }
 }
 
+/// One line per mode request: when the dock answered it and each bracket
+/// marker, in ms after the request. A marker without a reply stays visible.
+fn describe_mode_window(
+    mode_replied: Option<u128>,
+    window: &[(u16, u8, u128, Option<u128>)],
+) -> String {
+    let mode = mode_replied.map_or("mode reply missing".into(), |ms| format!("mode reply {ms}"));
+    let steps: Vec<String> = window
+        .iter()
+        .map(|(marker, state, sent, replied)| match replied {
+            Some(replied) => format!("{marker:#x}/{state} {sent}->{replied}"),
+            None => format!("{marker:#x}/{state} {sent}->no reply"),
+        })
+        .collect();
+    format!(
+        "mode window (ms after mode request): {mode}; {}",
+        steps.join(", ")
+    )
+}
+
 fn wait_offset(anchor: Instant, milliseconds: u64) {
     let delay = Duration::from_millis(milliseconds).saturating_sub(anchor.elapsed());
     if !delay.is_zero() {
@@ -632,5 +702,23 @@ mod pacing_tests {
         assert_eq!(stats.ack_gap_omitted, 1);
         assert_eq!(stats.gap_p95_ms(), Some(8.0));
         assert_eq!(stats.max_ack_gap, Some(Duration::from_millis(2952)));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::describe_mode_window;
+
+    #[test]
+    fn mode_window_names_the_marker_that_got_no_reply() {
+        // The failure seen on hardware: mode answered, 0x2f answered, 0x2e silent.
+        assert_eq!(
+            describe_mode_window(Some(3), &[(0x2f, 1, 5, Some(6)), (0x2e, 0, 9, None)]),
+            "mode window (ms after mode request): mode reply 3; 0x2f/1 5->6, 0x2e/0 9->no reply"
+        );
+        assert_eq!(
+            describe_mode_window(None, &[]),
+            "mode window (ms after mode request): mode reply missing; "
+        );
     }
 }

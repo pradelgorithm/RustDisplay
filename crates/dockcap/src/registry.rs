@@ -8,7 +8,7 @@
 use std::ffi::CString;
 
 use objc2_core_foundation::{
-    CFArray, CFBoolean, CFDictionary, CFNumber, CFRetained, CFString, CFType,
+    CFArray, CFBoolean, CFData, CFDictionary, CFNumber, CFRetained, CFString, CFType,
 };
 use objc2_io_kit as io;
 
@@ -141,11 +141,49 @@ pub fn usbc_ports() -> Option<Vec<UsbcPort>> {
     None
 }
 
+/// EDIDs of the sinks macOS itself drives over a DisplayPort transport (USB-C
+/// DP Alt Mode, including a dock's native outputs). Best effort: an unknown
+/// class or key yields nothing, which never blocks a start.
+pub fn native_display_edids() -> Vec<Vec<u8>> {
+    let sinks = entries("IOPortTransportStateDisplayPort").unwrap_or_default();
+    sinks
+        .iter()
+        // A node outlives its sink; only a live one (HPD high, sink counted) has a current EDID.
+        .filter(|e| {
+            int_property(e, "SinkCount").is_some_and(|n| n > 0)
+                && string_property(e, "HPD_StateDescription").as_deref() == Some("High")
+        })
+        .filter_map(|e| {
+            let metadata = property(e, "Metadata")?.downcast::<CFDictionary>().ok()?;
+            // SAFETY: registry metadata maps string keys to property values; each
+            // value is downcast to its expected type before use.
+            let metadata =
+                unsafe { CFRetained::cast_unchecked::<CFDictionary<CFString, CFType>>(metadata) };
+            let edid = metadata.get(&CFString::from_str("EDID"))?;
+            Some(edid.downcast_ref::<CFData>()?.to_vec())
+        })
+        .collect()
+}
+
 /// Everything [`crate::diag::analyze`] needs, read from the running system.
 pub fn snapshot() -> Snapshot {
     Snapshot {
         usb: usb_devices(),
         ports: usbc_ports(),
         displays: list_displays().unwrap_or_default(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// Run by hand with a monitor on a DisplayPort transport: `-- --ignored --nocapture`.
+    #[test]
+    #[ignore = "reads the live IOKit registry"]
+    fn live_native_sinks_parse_as_edid() {
+        let found = super::native_display_edids();
+        eprintln!("native sinks with an EDID: {}", found.len());
+        for edid in &found {
+            assert!(crate::displaylink::edid::Edid::parse(edid).is_ok());
+        }
     }
 }

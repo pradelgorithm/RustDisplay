@@ -1,5 +1,162 @@
 # Encoder profiling and CPU optimization
 
+## Guarded capture hints and bulk buffer reuse, 2026-12-16
+
+The menu's damage path now forwards frame metadata to the encoder. The
+existing change array doubles as a candidate mask. The capture parser accepts
+both rectangle dictionaries and typed rectangles. It checks bounds before
+normalization, tracks display and content scale, and counts skipped callbacks
+in the capture sequence. Dirty rectangles are interpreted in pixel space.
+
+The first frame, forced refresh, training, invalid geometry, scale change,
+unknown or empty reports, missing or regressing timestamps, capture gaps
+over 50 ms and callback discontinuities use exact full comparisons. More
+than 16 rectangles or over half the tiles also trigger a full comparison.
+The encoder audits the first eight eligible reports against a full scan and
+then every 32nd eligible report. A report that produces zero changes gets
+a full check before idle. A detected omission disables hints for the lifetime
+of the encoder and forces a complete keyframe. A partial omission between
+audits can still leave stale pixels until a later full check or overlapping
+update. Existing delivery debt, region expansion and USB acknowledgment
+rules apply even on sparse frames.
+
+| 4K workload | Median preparation ms before → after | p95 ms before → after | Process CPU ms before → after |
+| --- | ---: | ---: | ---: |
+| Balanced, moving stripe | 3.035 → 0.384 | 3.996 → 2.913 | 447.0 → 149.4 |
+| Chroma Detail, moving stripe | 2.954 → 0.398 | 3.692 → 3.022 | 436.2 → 154.3 |
+| Balanced, full desktop motion | 4.291 → 4.316 | 5.280 → 5.982 | 1012.6 → 989.3 |
+| Chroma Detail, full desktop motion | 4.553 → 4.752 | 6.551 → 7.233 | 1021.2 → 1007.7 |
+| Balanced, noise motion | 9.623 → 9.332 | 10.854 → 11.089 | 1161.1 → 1137.1 |
+| Chroma Detail, noise motion | 10.321 → 10.056 | 11.767 → 11.586 | 1224.2 → 1205.4 |
+
+The table compares the previous throughput preview with the new hinted
+path. Medians across six release runs alternate the order of the baseline,
+new full scan and new hinted version. The 64-pixel stripe moves across the
+desktop for 120 warm samples. Desktop and noise full motion use 32 and 20.
+Warm times include construction of synthetic metadata in hinted runs. Process
+CPU sums user and system time including fixture work and teardown. Every
+one of the 350 encoded updates across the six fixture/profile combinations
+matched a separate full-scan encoder byte for byte in a verification pass.
+There is no demonstrated general full-motion gain. Desktop motion p95
+increased in this run. Actual ScreenCaptureKit reporting, energy, USB time
+and panel scanout are outside this benchmark.
+
+The [USB pool](memory-lifecycle.md) was tested separately. A mock endpoint
+submitted twelve frames of 40 full chunks plus a different short tail per
+frame, with a total of 492 submissions and 32 payload buffer creations.
+This counts chunk storage only. Each submission still copies bytes.
+Both profiles finished the 1,800-update encoder soak with zero post-warmup
+growth in tracked Rust bytes and blocks. The soak excludes USB.
+
+```sh
+cargo build --locked --release -j 3 -p dockcap-lab --bin encode_bench
+for profile in balanced chroma-detail; do
+  for mode in damage damage-hinted; do
+    target/release/encode_bench --profile "$profile" 3840 2160 desktop 120 "$mode-moving"
+    target/release/encode_bench --profile "$profile" 3840 2160 desktop 32 "$mode-full-motion"
+    target/release/encode_bench --profile "$profile" 3840 2160 noise 20 "$mode-full-motion"
+  done
+done
+```
+
+## SIMD coefficient packing and reusable frame state, 2026-12-16
+
+This comparison starts from the compact cache build described below. Both
+release builds used the same 3840×2160 synthetic inputs on the same Mac.
+The table reports medians across four runs per build, alternating the order
+each round. CPU includes fixture generation, source mutation and teardown.
+Warm times measure preparation alone. RSS is peak process memory in decimal
+MB. These measurements exclude capture, USB delivery and physical scanout.
+
+| Profile | Workload | Frames | CPU ms before → after | Warm median ms | Warm p95 ms | Peak RSS MB |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Balanced | Changing uniform color | 32 | 238.0 → 231.0 | 0.615 → 0.444 | 0.907 → 0.691 | 44.8 → 43.9 |
+| Balanced | Moving stripe | 80 | 301.6 → 289.3 | 2.921 → 2.827 | 3.202 → 3.010 | 90.2 → 87.1 |
+| Balanced | Desktop motion | 32 | 1012.9 → 902.5 | 4.188 → 3.623 | 4.905 → 4.431 | 100.3 → 96.4 |
+| Balanced | Noise motion | 20 | 1199.9 → 1056.1 | 9.416 → 8.030 | 10.760 → 9.122 | 138.5 → 138.7 |
+| Chroma Detail | Changing uniform color | 32 | 238.8 → 230.7 | 0.598 → 0.446 | 0.871 → 0.559 | 44.9 → 44.0 |
+| Chroma Detail | Moving stripe | 80 | 301.8 → 293.4 | 2.891 → 2.856 | 3.098 → 3.058 | 91.0 → 91.2 |
+| Chroma Detail | Desktop motion | 32 | 1035.7 → 920.6 | 4.270 → 3.652 | 5.016 → 4.144 | 101.7 → 101.0 |
+| Chroma Detail | Noise motion | 20 | 1250.3 → 1109.5 | 9.845 → 8.374 | 10.937 → 9.063 | 143.9 → 144.1 |
+
+Full desktop motion used about 11% less process CPU in both profiles. The
+noise workloads used 11–12% less CPU with a small increase in peak RSS.
+Small changes in RSS and stripe timings may be run-to-run variation.
+Last-frame encoded sizes matched in all 32 paired runs.
+
+- Saturating eight AC coefficients at once allows direct signed indexing
+  into 12 KiB of compile-time tables. A 32-bit entry stores the code and
+  its bit count. Tests cover every i16 input at both ceilings and compare
+  batched output with scalar fields. Current profiles stay within the
+  ceilings even at the extrema of the supported pixel range.
+- The record builder writes directly into the final frame and backfills
+  each header. It reserves the aligned size before appending each strip.
+  A buffered reference checks exact bytes across record and band boundaries.
+- Up to 62 encoded bytes live inline. A worker can verify a previously
+  uniform tile directly in the source rows before encoding its new color.
+  Partial tiles still use the padded path. The two delivery ledgers and both
+  masks share the [cache budget](memory-lifecycle.md).
+
+| 12-cycle heap probe | Allocation calls before → after | Peak tracked bytes before → after | Checksum on both builds |
+| --- | ---: | ---: | ---: |
+| Balanced | 269827 → 10993 | 35046494 → 34643814 | 9983540856 |
+| Chroma Detail | 269634 → 10768 | 35046494 → 34643814 | 10295742276 |
+
+The same 1,800-update simulation as below favors flat content. Tracked
+heap growth after warmup and collection was zero bytes and zero blocks.
+The 96% drop in allocation calls corresponds to a 1.15% drop in peak
+tracked heap. Neither measure covers macOS capture buffers.
+
+## Compact tile cache and bounded reuse, 2026-12-16
+
+This pass compares release builds on the same Mac before and after the cache
+changes, both with the oversized strip fallback. The benchmarks use synthetic
+BGRA, no capture or USB. Earlier sections describe previous builds.
+
+| 4K Chroma Detail workload | Samples | Process CPU ms before → after | Peak RSS MB before → after | Warm median ms before → after |
+| --- | ---: | ---: | ---: | ---: |
+| Changing uniform color | 32 | 849 → 241 | 81.7 → 44.8 | 3.05 → 0.60 |
+| Moving 64-pixel desktop stripe | 80 | 299 → 285 | 95.2 → 91.9 | 2.88 → 2.72 |
+| Full desktop motion | 32 | 1180 → 1028 | 100.4 → 101.8 | 4.84 → 4.14 |
+| Full noise motion | 20 | 1242 → 1246 | 144.3 → 144.2 | 9.48 → 9.57 |
+
+Each entry is the median of three runs with order reversed in run two.
+Process CPU sums user and system time including fixture work and teardown.
+RSS is the maximum per process in decimal MB. Warm times measure preparation
+alone. Noise p95 grew from 10.04 to 11.66 ms in this short run. No improvement
+is established for noise. Reusing even large strip buffers raised peak noise
+RSS to 164.9 MB in an earlier experiment, so recycling is limited to payloads
+up to 2048 bytes. Changed strips can round allocation up to a 64-byte multiple.
+Existing buffers with over 192 spare bytes are replaced. Every reused output is
+cleared, including reserved bits and padding.
+
+The compact path compares every channel across the zero-padded tile. A flat
+tile has zero AC and only three initial DC deltas. It can bypass the transform
+and store one pixel. Tests compare 2,560 constant inputs across the two
+profiles with the general transform and exercise alpha, padding, raw/flat
+transitions, cache accounting and budget failure. See [ownership limits](memory-lifecycle.md).
+
+| 12-cycle heap probe | Allocation calls before → after | Peak tracked bytes before → after | Checksum on both builds |
+| --- | ---: | ---: | ---: |
+| Balanced | 983756 → 269822 | 68123388 → 35046502 | 9983540856 |
+| Chroma Detail | 983787 → 269640 | 68136078 → 35046494 | 10295742276 |
+
+Each probe uses 1,800 mock updates after warmup and favors flat content.
+The warm post-collection delta was zero bytes and blocks for both profiles.
+This excludes native retention and does not predict the driver's total footprint.
+Run each build separately with the same inputs.
+
+```sh
+cargo build --locked --release -j 3 -p dockcap-lab --bin encode_bench --bin encoder_soak
+for profile in balanced chroma-detail; do
+  /usr/bin/time -l target/release/encoder_soak --cycles 12 --profile "$profile"
+done
+for input in "black 32 damage-full-motion" "desktop 80 damage-moving" "desktop 32 damage-full-motion" "noise 20 damage-full-motion"; do
+  echo "$input" | xargs /usr/bin/time -l target/release/encode_bench --profile chroma-detail 3840 2160
+done
+```
+
+
 The first 2026-10-16 offline pass reduced completed-process CPU time by about 23% for
 synthetic desktop full motion, 25% for noise full motion, and 17% for a moving
 stripe. These measurements do not replace the earlier live driver-versus-vendor

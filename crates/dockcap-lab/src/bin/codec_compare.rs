@@ -76,8 +76,8 @@ fn compare(
         percentile(&warm, 95),
         percentile(&warm, 99),
     );
-    println!("{{\"kind\":\"timing\",\"fixture\":\"{}\",\"profile\":\"{}\",\"experimental\":{},\"firmware_profile_acceptance\":\"unknown in this offline experiment\",\"encoded_bytes\":{},\"raw_bgr_bytes\":3072,\"warm_samples\":{count},\"first_encode_us\":{first_us:.6},\"warm_p50_us\":{p50:.6},\"warm_p95_us\":{p95:.6},\"warm_p99_us\":{p99:.6}}}",
-        fixture.name,profile.id(),profile.is_experimental(),strip.as_bytes().len());
+    println!("{{\"kind\":\"timing\",\"fixture\":\"{}\",\"profile\":\"{}\",\"experimental\":{},\"firmware_profile_acceptance\":\"unknown in this offline experiment\",\"original_bytes\":{},\"ac_reduced\":{},\"encoded_bytes\":{},\"raw_bgr_bytes\":3072,\"warm_samples\":{count},\"first_encode_us\":{first_us:.6},\"warm_p50_us\":{p50:.6},\"warm_p95_us\":{p95:.6},\"warm_p99_us\":{p99:.6}}}",
+        fixture.name,profile.id(),profile.is_experimental(),strip.original_bytes(),strip.original_bytes() > Strip::MAX_BYTES,strip.as_bytes().len());
     for rounding in [Rounding::Nearest, Rounding::Floor] {
         let decoded = decode_strip(profile, strip.as_bytes(), rounding)?;
         let mut coefficient_mismatches = 0;
@@ -137,4 +137,64 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         println!("{{\"kind\":\"collision\",\"profile\":\"{}\",\"distinct_rgb_inputs_identical_bytes\":{collision},\"witness\":\"opaque black versus blue0to1 at x2,y0\",\"interpretation\":\"a collision disproves losslessness independently of decoder rounding\"}}",profile.id());
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use dockcap::displaylink::{
+        video::{encode_frame, BgraSurface, DamageEncoder, Error, FrameEncoder, FrameKind},
+        wire::Envelope,
+    };
+
+    #[test]
+    fn oversized_input_survives_frame_packing_cache_and_damage_replay() {
+        let fixture = image_fixtures()
+            .into_iter()
+            .find(|f| f.name == "saturated_noise_649")
+            .unwrap();
+        let profile = RidgeProfile::ChromaDetail;
+        let strip = encode_strip(profile, 0, 0, &fixture.pixels).unwrap();
+        assert_eq!(strip.original_bytes(), 4094);
+        assert_eq!(strip.as_bytes().len(), 4062);
+        for rounding in [Rounding::Nearest, Rounding::Floor] {
+            let decoded = decode_strip(profile, strip.as_bytes(), rounding).unwrap();
+            let metrics = image_metrics(&fixture.pixels, &decoded.pixels);
+            assert!(metrics.maximum_channel_error <= 2);
+        }
+        let surface = BgraSurface::new(64, 16, 256, fixture.pixels.as_flattened()).unwrap();
+        let kind = FrameKind::Running;
+        let full = encode_frame(profile, &surface, 0, 1, kind, 8192).unwrap();
+        let (record, rest) = Envelope::split(&full).unwrap();
+        assert_eq!(full.len() - rest.len(), 4080);
+        assert_eq!(rest.len(), 96);
+        assert_eq!(record.auxiliary(), 0);
+        assert_eq!(&record.body()[2..], strip.as_bytes());
+        assert!(matches!(
+            encode_frame(profile, &surface, 0, 1, kind, full.len() - 1),
+            Err(Error::Budget(_))
+        ));
+        let mut cached = FrameEncoder::new(profile, 65536);
+        for _ in 0..2 {
+            assert_eq!(cached.encode(&surface, 0, 1, kind, 8192).unwrap(), full);
+        }
+        let mut damage = DamageEncoder::new(profile, 65536);
+        // Only subsequent changes incur replay debt, never the initial full frame.
+        let blank = BgraSurface::new(64, 16, 256, &[0; 4096]).unwrap();
+        let initial = damage
+            .prepare(&blank, 0, 0, kind, false, 8192)
+            .unwrap()
+            .unwrap();
+        damage.acknowledge(initial).unwrap();
+        assert!(!damage.has_replay());
+        let first = damage
+            .prepare(&surface, 0, 1, kind, false, 8192)
+            .unwrap()
+            .unwrap();
+        assert_eq!(first.bytes(), full);
+        damage.acknowledge(first).unwrap();
+        let replay = damage.prepare_replay(0, 2, 8192).unwrap().unwrap();
+        assert_eq!(&replay.bytes()[..4080], &full[..4080]);
+        damage.acknowledge(replay).unwrap();
+    }
 }

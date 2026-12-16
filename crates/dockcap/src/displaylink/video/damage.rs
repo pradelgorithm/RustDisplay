@@ -23,7 +23,6 @@ impl PreparedUpdate {
 }
 struct Pending {
     generation: u64,
-    debt: Box<[u8]>,
     invalidated: bool,
 }
 
@@ -33,7 +32,6 @@ struct Pending {
 pub struct RefreshedSurface {
     owner: std::sync::Arc<()>,
     revision: u64,
-    changed: Vec<bool>,
 }
 
 /// A changed strip is carried in three successive logical submissions, as
@@ -46,6 +44,11 @@ pub struct DamageEncoder {
     enabled: bool,
     initialized: bool,
     debt: Box<[u8]>,
+    // Only acknowledge swaps staged into debt. A concurrent refresh owns
+    // the changed mask for its revision and never touches either ledger.
+    staged: Box<[u8]>,
+    changed: Box<[bool]>,
+    selected: Box<[bool]>,
     generation: u64,
     pending: Option<Pending>,
     owner: std::sync::Arc<()>,
@@ -55,6 +58,8 @@ pub struct DamageEncoder {
     // Returned only by a matching completed token. It is moved into the next
     // frame builder, so no writable alias of an in-flight payload exists.
     output: Vec<u8>,
+    small_updates: u8,
+    hints: hints::Tracker,
 }
 impl DamageEncoder {
     pub fn new(profile: RidgeProfile, max_cache_bytes: usize) -> Self {
@@ -65,6 +70,9 @@ impl DamageEncoder {
             enabled: false,
             initialized: false,
             debt: Box::new([]),
+            staged: Box::new([]),
+            changed: Box::new([]),
+            selected: Box::new([]),
             generation: 0,
             pending: None,
             owner: std::sync::Arc::new(()),
@@ -72,6 +80,8 @@ impl DamageEncoder {
             cache_revision: 0,
             unprepared: None,
             output: Vec::new(),
+            small_updates: 0,
+            hints: hints::Tracker::default(),
         }
     }
 
@@ -79,29 +89,39 @@ impl DamageEncoder {
         if self.dimensions == Some(dimensions) {
             return;
         }
-        let count = usize::from(dimensions.0).div_ceil(64) * usize::from(dimensions.1).div_ceil(16);
-        // Account for worst-case cached pixels/encoded strips, slot metadata,
-        // committed debt and one staged debt copy before allocating. Allocator
-        // overhead and the separately bounded outgoing frame are not included.
+        let columns = usize::from(dimensions.0).div_ceil(64);
+        let rows = usize::from(dimensions.1).div_ceil(16);
+        let count = columns * rows;
+        let regions = columns.div_ceil(4) * rows.div_ceil(4);
+        // Two ledgers and a change flag per tile, one flag per 4x4 region.
+        // Geometry is u16 and each element occupies one byte.
+        let scratch = count * 3 + regions;
         let per_tile =
-            TILE_BYTES + haar::Strip::MAX_BYTES + std::mem::size_of::<Option<CachedStrip>>() + 3;
+            TILE_BYTES + haar::Strip::MAX_BYTES + std::mem::size_of::<Option<CachedStrip>>();
         self.enabled = count
             .checked_mul(per_tile)
+            .and_then(|size| size.checked_add(scratch))
             .is_some_and(|n| n <= self.budget);
-        self.debt = if self.enabled {
-            vec![0; count].into_boxed_slice()
-        } else {
-            Box::new([])
-        };
+        let tiles = if self.enabled { count } else { 0 };
+        self.debt = vec![0; tiles].into_boxed_slice();
+        self.staged = vec![0; tiles].into_boxed_slice();
+        self.changed = vec![false; tiles].into_boxed_slice();
+        self.selected = vec![false; if self.enabled { regions } else { 0 }].into_boxed_slice();
         self.output = Vec::new();
-        self.cache = FrameEncoder::new(self.cache.profile, self.budget - self.debt.len() * 2);
+        self.small_updates = 0;
+        self.cache = FrameEncoder::new(
+            self.cache.profile,
+            self.budget - if self.enabled { scratch } else { 0 },
+        );
         self.cache.reset(dimensions);
+        self.hints.reset();
         self.dimensions = Some(dimensions);
         self.initialized = false;
         self.unprepared = None;
     }
 
     fn invalidate(&mut self) {
+        self.hints.reset();
         self.initialized = false;
         if let Some(pending) = &mut self.pending {
             pending.invalidated = true;
@@ -115,6 +135,15 @@ impl DamageEncoder {
         &mut self,
         surface: &BgraSurface<'_>,
         connector: u8,
+    ) -> Result<Option<RefreshedSurface>, Error> {
+        self.refresh_for_frame(surface, connector, false)
+    }
+
+    pub(crate) fn refresh_for_frame(
+        &mut self,
+        surface: &BgraSurface<'_>,
+        connector: u8,
+        force_full: bool,
     ) -> Result<Option<RefreshedSurface>, Error> {
         if connector > 1 {
             return Err(Error::Connector);
@@ -138,13 +167,26 @@ impl DamageEncoder {
             .checked_add(1)
             .ok_or(Error::UpdateCounter)?;
         let workers = std::thread::available_parallelism().map_or(1, usize::from);
-        match self.cache.refresh(surface, workers) {
-            Ok(changed) => {
+        let scan = self.hints.plan(
+            surface.capture,
+            self.initialized && !force_full,
+            &mut self.changed,
+        );
+        match self
+            .cache
+            .refresh_into(surface, workers, &mut self.changed, scan)
+        {
+            Ok(missed) => {
+                if scan == hints::Scan::Audit || missed != 0 {
+                    self.hints.verified(missed);
+                    if missed != 0 {
+                        self.invalidate();
+                    }
+                }
                 self.unprepared = Some(self.cache_revision);
                 Ok(Some(RefreshedSurface {
                     owner: std::sync::Arc::clone(&self.owner),
                     revision: self.cache_revision,
-                    changed,
                 }))
             }
             Err(error) => {
@@ -174,17 +216,19 @@ impl DamageEncoder {
         }
         self.unprepared = None;
         let full = force_full || !self.initialized;
-        let mut staged = if full {
-            vec![0; self.debt.len()].into_boxed_slice()
+        if !full && !self.changed.contains(&true) && !self.has_replay() {
+            self.age_output(0);
+            return Ok(None);
+        }
+        if full {
+            self.staged.fill(0);
         } else {
-            self.debt.clone()
-        };
-        for (index, changed) in refreshed.changed.into_iter().enumerate() {
-            if !full && changed {
-                staged[index] = 3;
+            for ((next, &owed), &dirty) in self.staged.iter_mut().zip(&self.debt).zip(&self.changed)
+            {
+                *next = if dirty { 3 } else { owed };
             }
         }
-        let result = self.stage(staged, full, connector, sequence, kind, max_output_bytes);
+        let result = self.stage(full, connector, sequence, kind, max_output_bytes);
         if result.is_err() {
             self.invalidate();
         }
@@ -216,6 +260,15 @@ impl DamageEncoder {
         if self.connector.is_some_and(|bound| bound != connector) {
             return Err(Error::UpdateIdentity);
         }
+        // Deltas can fit a budget too small for a keyframe. Only use the
+        // lower bound when this call necessarily emits a complete frame.
+        if force_full || !self.initialized || self.dimensions != Some(surface.dimensions()) {
+            if let Err(problem) = surface.check_full_budget(max_output_bytes) {
+                self.unprepared = None;
+                self.invalidate();
+                return Err(problem);
+            }
+        }
         self.connector = Some(connector);
         self.reset(surface.dimensions());
         let result = self.prepare_inner(
@@ -245,10 +298,10 @@ impl DamageEncoder {
             let bytes = self
                 .cache
                 .encode(surface, connector, sequence, kind, max_output_bytes)?;
-            return self.retain(bytes, true, Box::new([])).map(Some);
+            return self.retain(bytes, true).map(Some);
         }
         let refreshed = self
-            .refresh_input(surface, connector)?
+            .refresh_for_frame(surface, connector, force_full)?
             .ok_or(Error::Surface)?;
         self.prepare_refreshed(
             refreshed,
@@ -280,8 +333,8 @@ impl DamageEncoder {
         if !self.has_replay() {
             return Ok(None);
         }
+        self.staged.copy_from_slice(&self.debt);
         self.stage(
-            self.debt.clone(),
             false,
             connector,
             sequence,
@@ -292,26 +345,22 @@ impl DamageEncoder {
 
     fn stage(
         &mut self,
-        mut staged: Box<[u8]>,
         full: bool,
         connector: u8,
         sequence: u32,
         kind: FrameKind,
         max_output_bytes: usize,
     ) -> Result<Option<PreparedUpdate>, Error> {
-        if !full && !staged.iter().any(|&n| n != 0) {
-            return Ok(None);
-        }
-        let (width, height) = self.dimensions.ok_or(Error::Surface)?;
+        let (width, _) = self.dimensions.ok_or(Error::Surface)?;
         let columns = usize::from(width).div_ceil(64);
-        let rows = usize::from(height).div_ceil(16);
         // Expand at the selection owner, including idle replays. Sending only
         // the changed strip leaves sibling strips in the dock's rotating region
         // unspecified, even if their pixels match our last acknowledged input.
         let region_columns = columns.div_ceil(4);
-        let mut selected = vec![full; region_columns * rows.div_ceil(4)];
+        let selected = &mut self.selected;
         if !full {
-            for (index, &debt) in staged.iter().enumerate() {
+            selected.fill(false);
+            for (index, &debt) in self.staged.iter().enumerate() {
                 if debt != 0 {
                     selected[(index / columns / 4) * region_columns + index % columns / 4] = true;
                 }
@@ -322,7 +371,7 @@ impl DamageEncoder {
             .slots
             .iter()
             .enumerate()
-            .filter(|(i, _)| selected[(i / columns / 4) * region_columns + i % columns / 4])
+            .filter(|(i, _)| full || selected[(i / columns / 4) * region_columns + i % columns / 4])
             .map(|(_, slot)| {
                 slot.as_ref()
                     .map(|entry| &entry.strip)
@@ -336,23 +385,17 @@ impl DamageEncoder {
             max_output_bytes,
             std::mem::take(&mut self.output),
         )?;
-        for debt in &mut staged {
+        for debt in &mut self.staged {
             *debt = debt.saturating_sub(1);
         }
-        self.retain(bytes, full, staged).map(Some)
+        self.retain(bytes, full).map(Some)
     }
 
-    fn retain(
-        &mut self,
-        bytes: Vec<u8>,
-        keyframe: bool,
-        debt: Box<[u8]>,
-    ) -> Result<PreparedUpdate, Error> {
+    fn retain(&mut self, bytes: Vec<u8>, keyframe: bool) -> Result<PreparedUpdate, Error> {
         let generation = self.generation.checked_add(1).ok_or(Error::UpdateCounter)?;
         self.generation = generation;
         self.pending = Some(Pending {
             generation,
-            debt,
             invalidated: false,
         });
         Ok(PreparedUpdate {
@@ -361,6 +404,21 @@ impl DamageEncoder {
             keyframe,
             owner: std::sync::Arc::clone(&self.owner),
         })
+    }
+
+    /// Retire large scratch storage only after sustained low demand. Never
+    /// inspect or release the bytes belonging to an outstanding preparation.
+    fn age_output(&mut self, used: usize) {
+        let capacity = self.output.capacity();
+        if capacity > 1024 * 1024 && used < capacity / 4 {
+            self.small_updates += 1;
+            if self.small_updates == 8 {
+                self.output = Vec::new();
+                self.small_updates = 0;
+            }
+        } else {
+            self.small_updates = 0;
+        }
     }
 
     /// Consume the exact prepared token only after every presentation's USB
@@ -372,10 +430,11 @@ impl DamageEncoder {
             return Err(Error::UpdateIdentity);
         }
         let pending = self.pending.take().ok_or(Error::UpdateIdentity)?;
-        self.debt = pending.debt;
+        std::mem::swap(&mut self.debt, &mut self.staged);
         self.initialized = self.enabled && !pending.invalidated;
         if self.enabled {
             self.output = update.bytes;
+            self.age_output(self.output.len());
             self.output.clear();
         }
         Ok(())
@@ -385,6 +444,60 @@ impl DamageEncoder {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn excessive_scratch_retires_only_after_sustained_low_use() {
+        let mut encoder = DamageEncoder::new(RidgeProfile::Balanced, 65536);
+        let surface = BgraSurface::solid(64, 16, [3; 4]).unwrap();
+        let key = encoder
+            .prepare(&surface, 0, 0, FrameKind::Running, false, 65536)
+            .unwrap()
+            .unwrap();
+        encoder.acknowledge(key).unwrap();
+        encoder.output = Vec::with_capacity(2 * 1024 * 1024);
+        for _ in 0..7 {
+            assert!(encoder
+                .prepare(&surface, 0, 1, FrameKind::Running, false, 65536)
+                .unwrap()
+                .is_none());
+        }
+        assert_eq!(encoder.output.capacity(), 2 * 1024 * 1024);
+        encoder.age_output(1024 * 1024);
+        assert_eq!(encoder.small_updates, 0);
+        for _ in 0..8 {
+            assert!(encoder
+                .prepare(&surface, 0, 1, FrameKind::Running, false, 65536)
+                .unwrap()
+                .is_none());
+        }
+        assert_eq!(encoder.output.capacity(), 0);
+        assert!(encoder.initialized);
+    }
+
+    #[test]
+    fn budget_preflight_does_not_block_small_deltas() {
+        let mut encoder = DamageEncoder::new(RidgeProfile::Balanced, 1024 * 1024);
+        let mut data = vec![0; 2048 * 16 * 4];
+        let surface = BgraSurface::new(2048, 16, 8192, &data).unwrap();
+        assert!(matches!(
+            encoder.prepare(&surface, 0, 0, FrameKind::Running, false, 512),
+            Err(Error::Budget(512))
+        ));
+        assert!(encoder.dimensions.is_none());
+        let key = encoder
+            .prepare(&surface, 0, 0, FrameKind::Running, false, 65536)
+            .unwrap()
+            .unwrap();
+        encoder.acknowledge(key).unwrap();
+        data[0] = 1;
+        let changed = BgraSurface::new(2048, 16, 8192, &data).unwrap();
+        let delta = encoder
+            .prepare(&changed, 0, 1, FrameKind::Running, false, 512)
+            .unwrap()
+            .unwrap();
+        assert!(!delta.is_keyframe());
+        assert!(delta.bytes().len() <= 512);
+    }
 
     #[test]
     fn output_reuse_waits_for_ack_and_rechecks_the_next_budget() {
@@ -801,6 +914,50 @@ mod tests {
             encoder.acknowledge(update).unwrap();
             assert!(encoder.cache.retained <= 64);
         }
+    }
+
+    #[test]
+    fn fixed_scratch_is_charged_and_only_rotates_on_acknowledgment() {
+        // 5 by 5 tiles, including four partially occupied rotation regions.
+        let scratch = 3 * 25 + 4;
+        let cache =
+            25 * (TILE_BYTES + haar::Strip::MAX_BYTES + std::mem::size_of::<Option<CachedStrip>>());
+        let mut small = DamageEncoder::new(RidgeProfile::Balanced, cache + scratch - 1);
+        small.reset((257, 65));
+        assert!(!small.enabled);
+        assert!(
+            small.debt.is_empty()
+                && small.staged.is_empty()
+                && small.changed.is_empty()
+                && small.selected.is_empty()
+        );
+        let mut encoder = DamageEncoder::new(RidgeProfile::Balanced, cache + scratch);
+        encoder.reset((257, 65));
+        assert!(encoder.enabled);
+        assert_eq!(encoder.cache.budget, cache);
+        let ledgers = (encoder.debt.as_ptr(), encoder.staged.as_ptr());
+        let masks = (encoder.changed.as_ptr(), encoder.selected.as_ptr());
+        let surface = BgraSurface::solid(257, 65, [1; 4]).unwrap();
+        let first = encoder
+            .prepare(&surface, 0, 0, FrameKind::Opening, false, 65536)
+            .unwrap()
+            .unwrap();
+        let next = BgraSurface::solid(257, 65, [2; 4]).unwrap();
+        let token = encoder.refresh_input(&next, 0).unwrap().unwrap();
+        assert_eq!((encoder.debt.as_ptr(), encoder.staged.as_ptr()), ledgers);
+        encoder.acknowledge(first).unwrap();
+        assert_eq!((encoder.staged.as_ptr(), encoder.debt.as_ptr()), ledgers);
+        let second = encoder
+            .prepare_refreshed(token, 0, 1, FrameKind::Running, false, 65536)
+            .unwrap()
+            .unwrap();
+        assert!(encoder.debt.iter().all(|&v| v == 0));
+        encoder.acknowledge(second).unwrap();
+        assert!(encoder.debt.iter().all(|&v| v == 2));
+        assert!(encoder.prepare_replay(0, 2, 1).is_err());
+        assert_eq!((encoder.debt.as_ptr(), encoder.staged.as_ptr()), ledgers);
+        assert!(encoder.debt.iter().all(|&v| v == 2));
+        assert_eq!((encoder.changed.as_ptr(), encoder.selected.as_ptr()), masks);
     }
 
     #[test]

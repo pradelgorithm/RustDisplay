@@ -1,6 +1,6 @@
 [package]
 name = "dockcap"
-version = "0.1.0"
+version = "0.2.0"
 description = "Multi-display discovery and ScreenCaptureKit capture with a pluggable frame sink"
 edition.workspace = true
 rust-version.workspace = true
@@ -9,7 +9,7 @@ publish.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2.workspace = true
-objc2-foundation.workspace = true
+objc2-foundation = { workspace = true, features = ["NSGeometry", "objc2-core-foundation"] }
 objc2-core-graphics.workspace = true
 objc2-core-foundation.workspace = true
 objc2-io-kit.workspace = true

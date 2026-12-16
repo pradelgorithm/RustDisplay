@@ -1,4 +1,4 @@
-//! Main-thread origin-only restoration with fresh identity validation.
+//! Main-thread layout restoration with fresh identity validation.
 use super::{Entry, Error, Identity, Profile, Store};
 use crate::{display, DisplayInfo};
 use objc2_core_graphics as cg;
@@ -29,17 +29,23 @@ fn profile_from(
     binding: &Binding,
     displays: &[DisplayInfo],
 ) -> Result<(Profile, Vec<(Identity, u32)>), Error> {
+    collect(Some(binding), displays)
+}
+fn collect(
+    binding: Option<&Binding>,
+    displays: &[DisplayInfo],
+) -> Result<(Profile, Vec<(Identity, u32)>), Error> {
     let mut entries = Vec::new();
     let mut runtime = Vec::new();
     let mut uuids = BTreeSet::new();
-    let mut owned = false;
+    let mut owned = binding.is_none();
     for d in displays.iter().filter(|d| d.is_active) {
         if d.mirrors.is_some() {
             return Err(Error::Native(
                 "mirrored topology is not eligible for position restore".into(),
             ));
         }
-        let identity = if d.id == binding.id {
+        let identity = if let Some(binding) = binding.filter(|b| b.id == d.id) {
             if d.vendor != Some(0x0d0c) || d.model != Some(1) || d.serial != Some(binding.serial) {
                 return Err(Error::Invalid);
             }
@@ -91,6 +97,9 @@ fn coordinates(d: &DisplayInfo) -> Result<(i32, i32, u32, u32), Error> {
     }
     Ok((b.x as i32, b.y as i32, b.width as u32, b.height as u32))
 }
+mod desktop;
+pub use desktop::{Desktop, FavoriteLayout};
+
 impl Tracker {
     pub fn open(path: PathBuf, binding: Binding) -> Result<Self, Error> {
         let store = Store::load(&path)?;
@@ -107,44 +116,21 @@ impl Tracker {
     /// Return false when no exact topology is saved. Caller may then position
     /// only the newly created virtual source beside the existing desktop.
     pub fn restore(&mut self) -> Result<bool, Error> {
-        let (current, runtime) = profile(&self.binding)?;
-        let Some(saved) = self.store.find(&current).cloned() else {
+        self.restore_with_legacy(&[])
+    }
+
+    /// The first successful restore will be saved under the stable key by arm().
+    pub fn restore_with_legacy(&mut self, previous: &[Identity]) -> Result<bool, Error> {
+        let current = Desktop::read(Some(&self.binding))?;
+        let Some(saved) =
+            self.store
+                .resolve(&current.layout.profile, &self.binding.identity, previous)?
+        else {
             return Ok(false);
         };
-        if saved != current {
-            // Re-read immediately before the atomic transaction. Runtime IDs
-            // alone are never accepted as identity or applicability proof.
-            let (fresh, fresh_runtime) = profile(&self.binding)?;
-            if fresh != current || fresh_runtime != runtime {
-                return Err(Error::Invalid);
-            }
-            unsafe {
-                let mut config = std::ptr::null_mut();
-                check(cg::CGBeginDisplayConfiguration(&mut config))?;
-                for entry in &saved.entries {
-                    let id = runtime
-                        .iter()
-                        .find(|(identity, _)| identity == &entry.identity)
-                        .ok_or(Error::Invalid)?
-                        .1;
-                    if let Err(error) =
-                        check(cg::CGConfigureDisplayOrigin(config, id, entry.x, entry.y))
-                    {
-                        let _ = cg::CGCancelDisplayConfiguration(config);
-                        return Err(error);
-                    }
-                }
-                check(cg::CGCompleteDisplayConfiguration(
-                    config,
-                    cg::CGConfigureOption::ForSession,
-                ))?;
-            }
-            if profile(&self.binding)?.0 != saved {
-                return Err(Error::Native(
-                    "restored positions did not match saved layout".into(),
-                ));
-            }
-        }
+        let mut target = current.layout.clone();
+        target.profile = saved;
+        current.apply(&target)?;
         Ok(true)
     }
     /// Establish the final post-startup baseline. A known saved layout cannot
@@ -205,6 +191,15 @@ fn check(result: cg::CGError) -> Result<(), Error> {
 /// Read cached USB descriptors only; never open/claim/reset the dock. A missing
 /// or duplicate serial prevents persistence rather than guessing a dock.
 pub fn dock_identity(registry: u64, connector: u8, edid: &[u8]) -> Result<Identity, Error> {
+    Ok(dock_identities(registry, connector, edid)?.0)
+}
+
+/// Return the current key and exact old keys for this EDID and dock only.
+pub fn dock_identities(
+    registry: u64,
+    connector: u8,
+    edid: &[u8],
+) -> Result<(Identity, Vec<Identity>), Error> {
     let devices = crate::displaylink::usb::devices().map_err(|e| Error::Native(e.to_string()))?;
     let selected = devices
         .iter()
@@ -226,15 +221,20 @@ pub fn dock_identity(registry: u64, connector: u8, edid: &[u8]) -> Result<Identi
     {
         return Err(Error::Invalid);
     }
-    Identity::dock(
-        edid,
-        connector,
-        &format!(
-            "{:04x}:{:04x}:{serial:?}",
-            selected.vendor_id(),
-            selected.product_id()
-        ),
-    )
+    let usb = format!(
+        "{:04x}:{:04x}:{serial:?}",
+        selected.vendor_id(),
+        selected.product_id()
+    );
+    let identity = Identity::dock(edid, connector, &usb)?;
+    let mut previous = Vec::new();
+    let parsed = crate::displaylink::edid::Edid::parse(edid).map_err(|_| Error::Invalid)?;
+    if parsed.serial_text().is_some() || parsed.numeric_serial().is_some() {
+        for port in [connector, 1 - connector] {
+            previous.push(Identity::legacy_dock(parsed.bytes(), port, &usb)?);
+        }
+    }
+    Ok((identity, previous))
 }
 pub fn default_path() -> Result<PathBuf, Error> {
     let home = std::env::var_os("HOME").ok_or(Error::Invalid)?;

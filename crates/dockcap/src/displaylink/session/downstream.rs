@@ -42,7 +42,62 @@ fn short_body(connector: u8, second: Option<u8>) -> Result<Vec<u8>, Error> {
     Ok(body)
 }
 
+/// Restore an idle Ridge output after an interrupted modeset or sink shutdown.
+/// Only run on initial setup, before starting any video on this session.
+fn prepare_output(mut send: impl FnMut(u16, u8) -> Result<(), Error>) -> Result<(), Error> {
+    for (marker, value) in [(0x2f, 1), (0x2e, 0), (0x2f, 0), (0x2e, 0)] {
+        send(marker, value)?;
+    }
+    Ok(())
+}
+
+/// The EDID-ready bit describes the shared handler, not whether an active
+/// video cable is attached. Only an explicit absence on two consecutive
+/// authenticated probes may end a desktop. Silence is inconclusive.
+#[derive(Default)]
+pub(super) struct PresenceWatch {
+    previous: Option<bool>,
+    disconnected: bool,
+}
+impl PresenceWatch {
+    pub(super) fn disconnected(&self) -> bool {
+        self.disconnected
+    }
+
+    pub(super) fn observe(&mut self, connector: u8, sample: Option<bool>) {
+        if sample != self.previous {
+            if let Some(present) = sample {
+                eprintln!(
+                    "connector {connector}: monitor present={present}; physical picture unverified"
+                );
+            }
+        }
+        self.disconnected = self.previous == Some(false) && sample == Some(false);
+        self.previous = sample;
+    }
+}
+
+fn probe_presence(counter: u16, replies: &[Reply]) -> Option<bool> {
+    let expected = ExpectedReply::new(counter, 0x15, 0x20);
+    replies
+        .iter()
+        .find(|reply| expected.matches(reply))
+        .map(|r| r.body[23] & 0x10 != 0)
+}
+
 impl ControlSession {
+    pub(super) fn sample_presence(&mut self, connector: u8) -> Result<Option<bool>, Error> {
+        let counter = self.next_counter;
+        let replies = self.request_with_reply(
+            0x15,
+            0x20,
+            short_body(connector, None)?,
+            Duration::from_millis(6),
+            ReplyPolicy::PresenceSample,
+        )?;
+        Ok(probe_presence(counter, &replies))
+    }
+
     /// Opens both Ridge downstream channels and returns only validated physical
     /// monitor EDIDs. A channel without an Rrx response remains unconfirmed.
     pub fn initialize_monitors(
@@ -218,6 +273,10 @@ impl ControlSession {
         // The two Ridge connectors share the EDID handler. Finish one complete
         // exchange before selecting the other, including asynchronous replies.
         for &connector in selected {
+            prepare_output(|marker, value| self.marker(connector, marker, value))?;
+            observe(&format!(
+                "connector {connector}: pre-probe wake acknowledged"
+            ));
             let mut discovery = EdidDiscovery::default();
             for _ in 0..2 {
                 discovery.expect_probe(self.next_counter);
@@ -272,6 +331,11 @@ impl ControlSession {
                         status,
                         Duration::from_millis(20),
                     )?);
+                }
+                // Either control drain above may have delivered the previous
+                // fetch. Keep that result instead of invalidating it with a new probe.
+                if discovery.edid.is_some() {
+                    break;
                 }
                 if attempt % 8 == 0 || discovery.ready {
                     discovery.expect_probe(self.next_counter);
@@ -373,7 +437,11 @@ struct EdidDiscovery {
 
 impl EdidDiscovery {
     fn expect_probe(&mut self, counter: u16) {
+        // Never pair a fresh fetch with a previous probe's readiness.
         self.probe = Some(counter);
+        self.present = None;
+        self.ready = false;
+        self.edid = None;
     }
 
     fn after_engage(&mut self) {
@@ -393,11 +461,9 @@ impl EdidDiscovery {
                 && reply.body.len() >= 27
             {
                 self.present = Some(reply.body[23] & 0x10 != 0);
-                if self.present == Some(false) {
-                    self.ready = false;
+                self.ready = self.present == Some(true) && reply.body[26] & 0x80 != 0;
+                if !self.ready {
                     self.edid = None;
-                } else {
-                    self.ready |= reply.body[26] & 0x80 != 0;
                 }
             }
             if self.handler_engaged && self.present == Some(true) && self.ready {
@@ -460,6 +526,59 @@ mod tests {
             subtype: 0x20,
             counter,
             body,
+        }
+    }
+
+    #[test]
+    fn runtime_probe_ignores_old_clear_short_and_unrelated_replies() {
+        let mut clear = presence(3, false, true);
+        clear.sealed = false;
+        let mut short = presence(3, false, true);
+        short.body.truncate(25);
+        let mut other = presence(3, false, true);
+        other.subtype = 0x21;
+        assert_eq!(
+            probe_presence(3, &[presence(2, false, true), clear, short, other]),
+            None
+        );
+        assert_eq!(probe_presence(3, &[presence(3, true, false)]), Some(true));
+        assert_eq!(probe_presence(3, &[presence(3, false, true)]), Some(false));
+    }
+
+    #[test]
+    fn runtime_disconnect_requires_consecutive_explicit_absences() {
+        let mut watch = PresenceWatch::default();
+        for sample in [
+            None,
+            Some(false),
+            None,
+            Some(false),
+            Some(true),
+            Some(false),
+        ] {
+            watch.observe(0, sample);
+            assert!(!watch.disconnected());
+        }
+        watch.observe(0, Some(false));
+        assert!(watch.disconnected());
+    }
+
+    #[test]
+    fn wake_sequence_closes_output_and_stops_at_first_failed_marker() {
+        for fail_at in 0..=4 {
+            let mut sent = Vec::new();
+            let result = prepare_output(|kind, value| {
+                if sent.len() == fail_at {
+                    return Err(Error::MissingControlAck);
+                }
+                sent.push((kind, value));
+                Ok(())
+            });
+            assert_eq!(result.is_ok(), fail_at == 4);
+            assert_eq!(
+                sent,
+                [(0x2f, 1), (0x2e, 0), (0x2f, 0), (0x2e, 0)][..fail_at]
+            );
         }
     }
 
@@ -541,6 +660,24 @@ mod tests {
         assert!(discovery.edid.is_none());
         discovery.accept(vec![presence(42, true, true), descriptor(1)]);
         assert_eq!(discovery.edid.as_ref().unwrap().len(), 256);
+    }
+
+    #[test]
+    fn stale_readiness_does_not_admit_an_edid_after_a_new_probe_or_link_loss() {
+        let mut d = EdidDiscovery::default();
+        d.after_engage();
+        d.expect_probe(7);
+        d.accept(vec![presence(7, true, true)]);
+        d.expect_probe(8);
+        d.accept(vec![presence(7, true, true), descriptor(0)]);
+        assert!(d.edid.is_none());
+        d.accept(vec![presence(8, true, true), descriptor(1)]);
+        assert!(d.edid.is_some());
+        d.accept(vec![presence(8, true, false), descriptor(1)]);
+        assert!(!d.ready);
+        assert!(d.edid.is_none());
+        d.accept(vec![presence(8, true, true), descriptor(0)]);
+        assert_eq!(d.edid.unwrap().len(), 128);
     }
 
     #[test]

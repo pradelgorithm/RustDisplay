@@ -9,8 +9,25 @@ creates an extended desktop, captures it with ScreenCaptureKit and streams it to
 a compatible DisplayLink dock. The driver, codecs, lifecycle management and
 native AppKit menu bar are written in Rust using bindings to macOS APIs.
 
-[MIT licensed](LICENSE) · [Getting started](docs/usage.md) ·
+[Download v0.2.0](https://github.com/pradelgorithm/RustDisplay/releases/tag/v0.2.0) · [Changelog](CHANGELOG.md) · [Getting started](docs/usage.md) ·
 [Architecture](docs/architecture.md) · [Contributing](CONTRIBUTING.md)
+
+## Install on macOS
+
+The v0.2.0 download targets Apple silicon and macOS 13 or later. The app uses
+an ad hoc signature. The installer is unsigned and the release is unnotarized.
+Gatekeeper may block downloaded builds. You can also [build from source](#build-and-run).
+
+Quit the previous copy and DisplayLink Manager. Use the DMG to put
+**RustDisplay.app** in a stable Applications folder, or use the PKG to install
+in `/Applications`. Keep one active copy. Open it and look for **RD** in the
+menu bar. If Screen Recording access is missing, choose **RD → Screen Recording
+Access…**. Launch and Start only check existing access.
+
+In Activity Monitor, select **All Processes** and search for **RustDisplay**.
+**RustDisplay** manages the menu. **RustDisplay-USB** handles capture,
+encoding and USB while the driver is active. The Memory tab shows both
+processes separately. Cargo builds still appear as `dockcap-menubar` and `dockcap`.
 
 ## Current support
 
@@ -23,7 +40,7 @@ This is a development baseline, not a general compatibility list.
 | Native 3840×2160 at 60 Hz | Working desktop and video; preferred image-quality mode |
 | 2560×1440 at 120 Hz | User-confirmed smooth output; 120 unique frames/s not established |
 | HiDPI scaling | Configurable logical desktop size, independent of output resolution |
-| Saved arrangement | Restores positions for an exactly matched screen topology |
+| Saved arrangements | Automatic restore on matching screens, row alignment, reverse order and two favorites |
 | Native menu bar | Start, Stop, Retry, mode selection and logs; managed startup confirmed |
 | Reconnect and long sessions | Retry supervision implemented; broader physical validation pending |
 | Image compression | Lossy; hardware-compatible lossless RGB remains unresolved |
@@ -32,26 +49,50 @@ This is a development baseline, not a general compatibility list.
 The standalone codec can be tested without macOS or a dock. Other docks,
 sleep/wake, cold startup and unattended operation need separate verification.
 
+## How the codec works
+
+RustDisplay uses the dock's **lossy Ridge/Wide codec**. The same portable
+Rust implementation powers the driver and the offline benchmarks. The menu
+uses `chroma-detail` for finer color quantization and `damage` for incremental
+delivery. The standalone CLI defaults to `balanced` and full frames. Quality
+and Smooth choose display timing and capture rate independently of the codec.
+
+1. **Find changes.** ScreenCaptureKit supplies BGRA pixels and changed areas.
+   The encoder checks candidate 64×16 tiles against cached pixels. It verifies
+   the first eight eligible reports and periodically compares the whole frame.
+   Missing or invalid reports and capture gaps trigger full scans. A detected
+   omission disables hints and forces a keyframe. An unreported change between
+   checks may remain stale until a later scan.
+2. **Encode tiles.** Sixteen 8×8 blocks per tile go through a color transform,
+   integer Haar transform and quantization. SIMD processes eight blocks at a
+   time. Compile-time tables pack signed coefficients into the dock's bitstream.
+   Uniform tiles use an equivalent shortcut. Only strips exceeding 4,062 bytes
+   undergo bounded extra reduction of AC detail to fit a record.
+3. **Deliver updates.** Changed tiles expand to the dock's 4×4 tile regions.
+   The driver carries changes through three logical submissions and advances
+   its record of delivered content only after USB completion. A per-output pool
+   reuses up to 32 transfer buffers of 64 KiB each.
+
+See the [codec library](crates/dockcap-codec/README.md), [image fidelity
+notes](docs/image-fidelity.md) and [decoder table investigation](docs/codec-rea-18.md).
+The wider codebooks found during analysis remain research candidates.
+
 ## Performance
 
-A recent native-4K60 video run averaged **59.4 acknowledged updates/s over
-60 seconds**, with one-second reporting windows ranging from **52.1 to 60.8**.
-USB acknowledgements are transport observations, not measurements of unique
-physical panel frames. Occasional stalls remain.
+On a synthetic 4K desktop with a moving 64-pixel stripe, median preparation
+time fell from **3.04 to 0.38 ms** with Balanced and **2.95 to 0.40 ms** with
+Chroma Detail. All 350 updates in the verification run matched full-scan
+output byte for byte. These offline tests use generated change reports.
+Full-screen motion showed no consistent improvement.
 
-A separate corrected CPU sample measured about **193% of one CPU core**, or
-roughly two cores, for the driver and menu combined. CPU efficiency remains
-an active area of work. Memory varies with the workload; these short tests do
-not establish long-session leak safety. Neither result is a controlled
-comparison against the vendor driver.
-
-See [performance measurements](docs/encoder-performance.md) for workloads,
-measurement corrections, resource bounds and verification limits. Experimental
-packers remain opt-in; the default keeps the measured faster implementation.
+An earlier live 4K60 video run averaged **59.4 USB-acknowledged updates/s**
+over 60 seconds. USB completion cannot establish how many unique frames the
+panel displayed. See [benchmarks and caveats](docs/encoder-performance.md)
+and [memory limits](docs/memory-lifecycle.md).
 
 ## Build and run
 
-You need Rust and Apple's command-line build tools on macOS. From this workspace:
+You need Rust and Apple's command-line build tools on macOS. Run these commands from the workspace root.
 
 ```sh
 cargo build --release --locked -p dockcap-cli -p dockcap-menubar
@@ -59,23 +100,30 @@ cargo run --release --locked -p dockcap-menubar
 ```
 
 Close DisplayLink Manager and other standalone RustDisplay drivers first. The
-menu app finds `dockcap` beside its executable and manages one compatible dock
-selected by serial number. It remembers the selected mode and matched layout.
+Cargo-built menu finds `dockcap` beside its executable and manages one compatible dock
+selected by serial number. It can find one monitor automatically or let you choose
+one of two dock outputs. Quality and Smooth use the monitor's advertised
+timings. **Desktop Size** remembers HiDPI or native scaling per monitor and
+includes it in favorites. Preview supported sizes offline with
+`dockcap displaylink edid monitor.bin`.
+The menu remembers the selected output, preset and matched layout. See [arrangements and
+favorites](docs/usage.md#arrangements-and-favorites) for the menu controls.
 Keep the app open for retry supervision; no login item or launch agent is added.
 
-**Screen Recording permission is required.** The native app checks permission
-on launch and Start and, when it is missing, opens **System Settings → Privacy & Security
-→ Screen & System Audio Recording** for you. Turn RustDisplay on, then use Quit & Reopen
-if offered.
+**Screen Recording permission is required to stream a desktop.** Launch and
+Start only check existing access. If access is missing, use **RD → Screen
+Recording Access…** in the copy you intend to keep. Enable it in macOS and
+reopen that same copy. Keep DisplayLink Manager closed for driver use.
+Arrangement and favorites are available with the RustDisplay driver stopped.
 Development commands may require permission for their terminal instead.
 
-To launch the menu paused:
+To launch the menu paused, pass `--paused`.
 
 ```sh
 cargo run --release --locked -p dockcap-menubar -- --paused
 ```
 
-To build a macOS application and installers:
+The macOS packaging script requires `rsvg-convert` and produces an app, DMG and PKG.
 
 ```sh
 ./scripts/package-macos.sh

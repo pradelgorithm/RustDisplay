@@ -4,6 +4,7 @@
 use super::analyze_bgra_block;
 use super::RidgeProfile;
 mod batch;
+mod rate;
 
 /// Build-selected AC packer. Both implementations use the same wire grammar.
 pub const PACKING_NAME: &str = if cfg!(feature = "experimental-prefix-packing") {
@@ -26,11 +27,32 @@ pub enum Error {
 pub struct Strip {
     x: u16,
     y: u16,
-    bytes: Vec<u8>,
+    bytes: Payload,
+    original_bytes: u16,
+}
+
+// A constant tile needs at most 240 extent bits, 60 initial DC bits,
+// and 45 zero deltas. With alignment and framing it fits in 62 bytes.
+const INLINE_BYTES: usize = 62;
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Payload {
+    Inline { data: [u8; INLINE_BYTES], len: u8 },
+    Heap(Vec<u8>),
 }
 
 impl Strip {
     pub const MAX_BYTES: usize = 4062;
+    /// Size before any AC reduction. Greater than MAX_BYTES only for rescued strips.
+    pub fn original_bytes(&self) -> usize {
+        usize::from(self.original_bytes)
+    }
+    /// Bytes held by the payload buffer, including any spare capacity.
+    pub fn heap_bytes(&self) -> usize {
+        match &self.bytes {
+            Payload::Inline { .. } => 0,
+            Payload::Heap(bytes) => bytes.capacity(),
+        }
+    }
     pub fn x(&self) -> u16 {
         self.x
     }
@@ -38,7 +60,10 @@ impl Strip {
         self.y
     }
     pub fn as_bytes(&self) -> &[u8] {
-        &self.bytes
+        match &self.bytes {
+            Payload::Inline { data, len } => &data[..usize::from(*len)],
+            Payload::Heap(bytes) => bytes,
+        }
     }
 }
 
@@ -139,9 +164,9 @@ impl<const CAPACITY: usize> BitStream<CAPACITY> {
         // accumulator. The wire sequence is identical; no field grows wider.
         let mut triples = coefficients.chunks_exact(3);
         for triple in &mut triples {
-            let first = coefficient_token(i32::from(triple[0]), MAXIMUM);
-            let second = coefficient_token(i32::from(triple[1]), MAXIMUM);
-            let third = coefficient_token(i32::from(triple[2]), MAXIMUM);
+            let first = packed_token::<MAXIMUM>(triple[0]);
+            let second = packed_token::<MAXIMUM>(triple[1]);
+            let third = packed_token::<MAXIMUM>(triple[2]);
             self.word(
                 u64::from(first.bits)
                     | (u64::from(second.bits) << first.count)
@@ -218,12 +243,48 @@ struct Codeword {
     count: u32,
 }
 
+// Each AC lane is saturated once before transposition (batch::clamp_ac).
+// Rate reduction can only shrink magnitudes. Index by the low bits of
+// the signed value, with the negative half in two's complement order.
+const fn packed_codes<const N: usize>(max: u32) -> [u32; N] {
+    assert!(N == 2 << max);
+    let mut entries = [0; N];
+    let mut v = 0;
+    while v < N {
+        let signed = if v < N / 2 {
+            v as i32
+        } else {
+            v as i32 - N as i32
+        };
+        let token = coefficient_code(signed, max);
+        entries[v] = (token.bits << 5) | token.count;
+        v += 1;
+    }
+    entries
+}
+
+#[inline(always)]
+fn packed_token<const MAX: u32>(value: i16) -> Codeword {
+    const {
+        assert!(MAX == 9 || MAX == 10);
+    }
+    debug_assert!(value.unsigned_abs() < 1 << MAX);
+    static LUMA: [u32; 1024] = packed_codes(9);
+    static CHROMA: [u32; 2048] = packed_codes(10);
+    let table: &[u32] = if MAX == 9 { &LUMA } else { &CHROMA };
+    let word = table[value as usize & (table.len() - 1)];
+    Codeword {
+        bits: word >> 5,
+        count: word & 31,
+    }
+}
+
 #[inline]
 fn coefficient_token(coefficient: i32, maximum: u32) -> Codeword {
     // Clamp before indexing to preserve the established escape saturation.
     match maximum {
-        10 => COEFFICIENT_CODES_10[(coefficient.clamp(-1023, 1023) + 1023) as usize],
-        9 => COEFFICIENT_CODES_9[(coefficient.clamp(-511, 511) + 511) as usize],
+        10 => packed_token::<10>(coefficient.clamp(-1023, 1023) as i16),
+        9 => packed_token::<9>(coefficient.clamp(-511, 511) as i16),
         _ => coefficient_code(coefficient, maximum),
     }
 }
@@ -252,20 +313,6 @@ const fn coefficient_code(coefficient: i32, maximum: u32) -> Codeword {
     }
 }
 
-const fn codebook<const N: usize>(maximum: u32) -> [Codeword; N] {
-    assert!(N == (1 << (maximum + 1)) - 1);
-    let mut codes = [Codeword { bits: 0, count: 0 }; N];
-    let mut index = 0;
-    while index < N {
-        codes[index] = coefficient_code(index as i32 - (N / 2) as i32, maximum);
-        index += 1;
-    }
-    codes
-}
-
-static COEFFICIENT_CODES_10: [Codeword; 2047] = codebook(10);
-static COEFFICIENT_CODES_9: [Codeword; 1023] = codebook(9);
-
 struct Plane {
     values: [i16; 64],
     last: usize,
@@ -278,8 +325,9 @@ fn quantize(profile: RidgeProfile, raw: [i32; 64], luma: bool) -> Plane {
     let values = std::array::from_fn(|index| {
         let value = raw[index];
         let rounded = quantizers[index].apply(value);
-        let rounded = if luma && index != 0 {
-            rounded.clamp(-2048, 2047)
+        let rounded = if index != 0 {
+            let max = if luma { 511 } else { 1023 };
+            rounded.clamp(-max, max)
         } else {
             rounded
         };
@@ -291,8 +339,41 @@ fn quantize(profile: RidgeProfile, raw: [i32; 64], luma: bool) -> Plane {
     Plane { values, last }
 }
 
+/// A constant 64×16 BGRA tile has zero AC in all 16 blocks. Its only
+/// nonzero DC deltas are in the first block. Use the same tables and
+/// framing as the general encoder, with no tile or transform scratch.
+pub fn encode_solid_strip(
+    profile: RidgeProfile,
+    x: u16,
+    y: u16,
+    pixel: [u8; 4],
+    previous: Option<Strip>,
+) -> Result<Strip, Error> {
+    if x % 64 != 0 || y % 16 != 0 {
+        return Err(Error::Coordinates);
+    }
+    let [b, g, r, _] = pixel.map(i32::from);
+    let (cr, cb) = (b - g, r - g);
+    let luma = g + ((cr + cb) >> 2);
+    let mut main = BitStream::<64>::default();
+    for _ in 0..16 {
+        main.chroma_extent(0);
+        main.chroma_extent(0);
+        main.luma_extent(0);
+    }
+    let chroma = profile.quantizers(false)[0];
+    main.value(chroma.apply(64 * cr), 10);
+    main.value(chroma.apply(64 * cb), 10);
+    main.value(profile.quantizers(true)[0].apply(64 * luma), 10);
+    // Fifteen more triples of zero deltas, one bit per token.
+    main.word(0, 45);
+    assemble(x, y, main.finish()?, [&[], &[]], previous)
+}
+
 /// Encode a row-major 64×16 BGRA rectangle. All sixteen 8×8 blocks share
 /// differential-DC predictors; AC coding starts afresh at the second block row.
+/// Oversized strips get one bounded AC reduction pass with the same decoder
+/// tables. All strips that fit on the first attempt retain their original bytes.
 /// No hardware I/O, global state, unsafe code or external encoder is used.
 pub fn encode_strip(
     profile: RidgeProfile,
@@ -300,11 +381,28 @@ pub fn encode_strip(
     y: u16,
     pixels: &[[u8; 4]; 1024],
 ) -> Result<Strip, Error> {
+    encode_strip_reusing(profile, x, y, pixels, None)
+}
+
+/// Consume a detached cached strip as optional storage. The old contents and
+/// profile never influence the encoded bytes. In-flight output stays separate.
+pub fn encode_strip_reusing(
+    profile: RidgeProfile,
+    x: u16,
+    y: u16,
+    pixels: &[[u8; 4]; 1024],
+    previous: Option<Strip>,
+) -> Result<Strip, Error> {
     if x % 64 != 0 || y % 16 != 0 {
         return Err(Error::Coordinates);
     }
-    let blocks = batch::quantized_blocks(profile, pixels);
-    encode_blocks(x, y, &blocks)
+    let mut blocks = batch::quantized_blocks(profile, pixels);
+    match pack(x, y, &blocks, previous) {
+        Err(Error::Size(length)) if length > Strip::MAX_BYTES => {
+            rate::fit(profile, x, y, &mut blocks, length)
+        }
+        result => result,
+    }
 }
 
 #[cfg(test)]
@@ -323,6 +421,15 @@ fn scalar_blocks(profile: RidgeProfile, pixels: &[[u8; 4]; 1024]) -> [[Plane; 3]
 }
 
 fn encode_blocks(x: u16, y: u16, blocks: &[[Plane; 3]; 16]) -> Result<Strip, Error> {
+    pack(x, y, blocks, None)
+}
+
+fn pack(
+    x: u16,
+    y: u16,
+    blocks: &[[Plane; 3]; 16],
+    previous_strip: Option<Strip>,
+) -> Result<Strip, Error> {
     let mut main = BitStream::<256>::default();
     for [cr, cb, y] in blocks {
         main.chroma_extent(cr.last);
@@ -351,7 +458,16 @@ fn encode_blocks(x: u16, y: u16, blocks: &[[Plane; 3]; 16]) -> Result<Strip, Err
     }
     let [first_row, second_row] = &mut rows;
     let rows = [first_row.finish()?, second_row.finish()?];
-    let main = main.finish()?;
+    assemble(x, y, main.finish()?, rows, previous_strip)
+}
+
+fn assemble(
+    x: u16,
+    y: u16,
+    main: &[u8],
+    rows: [&[u8]; 2],
+    previous: Option<Strip>,
+) -> Result<Strip, Error> {
     let even = |length: usize| (length + 1) & !1;
     let first = 18 + even(main.len());
     let second = first + even(rows[0].len());
@@ -359,7 +475,36 @@ fn encode_blocks(x: u16, y: u16, blocks: &[[Plane; 3]; 16]) -> Result<Strip, Err
     if length > Strip::MAX_BYTES {
         return Err(Error::Size(length));
     }
-    let mut bytes = vec![0; length];
+    // Restrict recycling to small strips. Retaining larger buffers increased
+    // peak RSS on moving 4K noise (see docs/encoder-performance.md). Clear the
+    // entire record, including the reserved header fields and alignment gaps.
+    let mut payload = if length <= INLINE_BYTES {
+        Payload::Inline {
+            data: [0; INLINE_BYTES],
+            len: length as u8,
+        }
+    } else if length <= 2048 {
+        let bytes = match previous.map(|strip| strip.bytes) {
+            Some(Payload::Heap(mut old)) if (length..=length + 192).contains(&old.capacity()) => {
+                old.clear();
+                old.resize(length, 0);
+                old
+            }
+            Some(_) => {
+                let mut buffer = vec![0; length.next_multiple_of(64)];
+                buffer.truncate(length);
+                buffer
+            }
+            None => vec![0; length],
+        };
+        Payload::Heap(bytes)
+    } else {
+        Payload::Heap(vec![0; length])
+    };
+    let bytes: &mut [u8] = match &mut payload {
+        Payload::Inline { data, .. } => data,
+        Payload::Heap(bytes) => bytes,
+    };
     bytes[..2].copy_from_slice(&[1, 0x28]);
     bytes[2..4].copy_from_slice(&x.to_le_bytes());
     bytes[4..6].copy_from_slice(&y.to_le_bytes());
@@ -368,12 +513,86 @@ fn encode_blocks(x: u16, y: u16, blocks: &[[Plane; 3]; 16]) -> Result<Strip, Err
     bytes[16..16 + main.len()].copy_from_slice(main);
     bytes[first..first + rows[0].len()].copy_from_slice(rows[0]);
     bytes[second..second + rows[1].len()].copy_from_slice(rows[1]);
-    Ok(Strip { x, y, bytes })
+    Ok(Strip {
+        x,
+        y,
+        bytes: payload,
+        original_bytes: length as u16,
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn eight_bit_profiles_fit_current_magnitude_limits_without_clipping() {
+        // Y is in 0..=255 and each colour difference is in -255..=255.
+        // Quantizers are monotone. Extremal sums bound all possible blocks,
+        // including the DC predictor transition between two opposite blocks.
+        for profile in RidgeProfile::ALL {
+            for luma in [true, false] {
+                let steps = profile.quantizers(luma);
+                let dc_min = steps[0].apply(if luma { 0 } else { -64 * 255 });
+                let dc_max = steps[0].apply(64 * 255);
+                assert!(dc_min <= 0 && dc_max >= 0);
+                assert!(dc_max - dc_min <= 1023, "{profile} luma={luma} DC");
+
+                // Every Haar AC band has equal positive and negative halves.
+                // The coarse, middle and fine bands span 64, 16 and 4 pixels.
+                for (index, quantizer) in steps.iter().enumerate().skip(1) {
+                    let area = match index {
+                        1..=3 => 64,
+                        4..=15 => 16,
+                        _ => 4,
+                    };
+                    let bound = area / 2 * if luma { 255 } else { 510 };
+                    let limit = if luma { 511 } else { 1023 };
+                    for value in [-bound, bound] {
+                        assert!(
+                            quantizer.apply(value).abs() <= limit,
+                            "{profile} luma={luma} AC index={index} value={value}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn coefficient_tokens_follow_canonical_length_order() {
+        // Enumerate the canonical tree independently of the writer's prefix
+        // and residual arithmetic. The signed order is a RustDisplay contract.
+        for maximum in [9, 10] {
+            let mut code = 0u32;
+            let mut ordinal = 0i32;
+            for length in 1..=2 * maximum {
+                code <<= 1;
+                let count = if length == 2 * maximum {
+                    1 << maximum
+                } else if length % 2 == 1 {
+                    1 << (length / 2)
+                } else {
+                    0
+                };
+                for _ in 0..count {
+                    // 0, -1, +1, -2, +2, ...
+                    let value = if ordinal % 2 == 0 {
+                        ordinal / 2
+                    } else {
+                        -(ordinal + 1) / 2
+                    };
+                    let token = coefficient_token(value, maximum);
+                    assert_eq!(token.count, length);
+                    assert_eq!(token.bits, code.reverse_bits() >> (32 - length));
+                    ordinal += 1;
+                    code += 1;
+                }
+            }
+            assert_eq!(ordinal, (1 << (maximum + 1)) - 1);
+            assert_eq!(code, 1 << (2 * maximum));
+        }
+    }
 
     #[test]
     fn prefix_batches_match_scalar_at_every_pending_alignment_and_ac_length() {
@@ -456,6 +675,25 @@ mod tests {
     }
 
     #[test]
+    fn lane_saturation_and_packed_tokens_cover_every_signed_input() {
+        for luma in [true, false] {
+            for start in (i16::MIN..=i16::MAX).step_by(8) {
+                let input = std::array::from_fn(|i| start + i as i16);
+                let bounded = batch::clamp_ac(wide::i16x8::new(input), luma).to_array();
+                for (raw, lane) in input.into_iter().zip(bounded) {
+                    let actual = if luma {
+                        packed_token::<9>(lane)
+                    } else {
+                        packed_token::<10>(lane)
+                    };
+                    let expected = coefficient_code(i32::from(raw), if luma { 9 } else { 10 });
+                    assert_eq!((actual.bits, actual.count), (expected.bits, expected.count));
+                }
+            }
+        }
+    }
+
+    #[test]
     fn batched_tokens_match_scalar_fields_for_all_ac_lengths_and_saturation() {
         let mut random = 0x6142_8319u32;
         for maximum in [9, 10] {
@@ -472,9 +710,11 @@ mod tests {
                     }
                 });
                 let mut actual = BitStream::<512>::default();
+                let bounded = coefficients
+                    .map(|v| batch::clamp_ac(wide::i16x8::splat(v), maximum == 9).to_array()[0]);
                 match maximum {
-                    9 => actual.values_triples::<9>(&coefficients[..length]),
-                    10 => actual.values_triples::<10>(&coefficients[..length]),
+                    9 => actual.values_triples::<9>(&bounded[..length]),
+                    10 => actual.values_triples::<10>(&bounded[..length]),
                     _ => unreachable!(),
                 }
                 let mut reference = BitStream::<512>::default();
@@ -554,6 +794,66 @@ mod tests {
     }
 
     #[test]
+    fn recycled_payloads_reset_headers_padding_and_bound_retention() {
+        let profile = RidgeProfile::ChromaDetail;
+        let mut previous = assemble(64, 16, &[1; 55], [&[2; 7], &[3; 7]], None).unwrap();
+        let allocation = previous.as_bytes().as_ptr();
+        let Payload::Heap(bytes) = &mut previous.bytes else {
+            panic!("expected heap strip")
+        };
+        bytes.fill(255);
+        let rows: [&[u8]; 2] = [&[2; 5], &[3; 3]];
+        let mut previous = assemble(0, 0, &[1; 51], rows, Some(previous)).unwrap();
+        assert_eq!(previous.as_bytes().as_ptr(), allocation);
+        assert_eq!(
+            previous.as_bytes(),
+            assemble(0, 0, &[1; 51], rows, None).unwrap().as_bytes()
+        );
+
+        for n in 0..32u16 {
+            let input = std::array::from_fn(|i| {
+                let v = (i as u16).wrapping_mul(n + 1) as u8;
+                [v, v.wrapping_mul(79), v.reverse_bits(), 255]
+            });
+            let next = encode_strip_reusing(profile, 64, n * 16, &input, Some(previous)).unwrap();
+            let original = encode_strip(profile, 64, n * 16, &input).unwrap();
+            assert_eq!(next.as_bytes(), original.as_bytes());
+            assert!(next.heap_bytes() <= next.as_bytes().len() + 192);
+            assert!(next.heap_bytes() <= Strip::MAX_BYTES);
+            if next.as_bytes().len() > 2048 {
+                assert_eq!(next.heap_bytes(), next.as_bytes().len());
+            }
+            previous = next;
+        }
+        let flat = encode_solid_strip(profile, 0, 0, [0; 4], Some(previous)).unwrap();
+        assert_eq!(flat.heap_bytes(), 0);
+    }
+
+    #[test]
+    fn solid_shortcut_matches_general_transform_for_both_profiles() {
+        for profile in RidgeProfile::ALL {
+            for c in 0..=255u8 {
+                for pixel in [
+                    [c, c, c, 0],
+                    [c, 0, 255, 255],
+                    [0, 255, c, 0],
+                    [255, c, 0, 1],
+                    [c, c.wrapping_mul(73), c.reverse_bits(), c],
+                ] {
+                    let expected = encode_strip(profile, 64, 16, &[pixel; 1024]).unwrap();
+                    let flat = encode_solid_strip(profile, 64, 16, pixel, None).unwrap();
+                    assert_eq!(flat.heap_bytes(), 0);
+                    assert_eq!(flat.as_bytes(), expected.as_bytes());
+                }
+            }
+            assert_eq!(
+                encode_solid_strip(profile, 0, 1, [0; 4], None).unwrap_err(),
+                Error::Coordinates
+            );
+        }
+    }
+
+    #[test]
     fn noise_strips_stay_within_record_size_and_preserve_offsets() {
         let mut random = 0x12345678u32;
         for _ in 0..64 {
@@ -566,11 +866,14 @@ mod tests {
                 })
             });
             let strip = encode_strip(RidgeProfile::Balanced, 64, 16, &pixels).unwrap();
-            let first = u16::from_le_bytes(strip.bytes[10..12].try_into().unwrap()) as usize;
-            let second = u16::from_le_bytes(strip.bytes[12..14].try_into().unwrap()) as usize;
-            assert!(first >= 18 && first <= second && second <= strip.bytes.len());
-            assert!(strip.bytes.len() <= Strip::MAX_BYTES);
-            assert_eq!((first % 2, second % 2, strip.bytes.len() % 2), (0, 0, 0));
+            let first = u16::from_le_bytes(strip.as_bytes()[10..12].try_into().unwrap()) as usize;
+            let second = u16::from_le_bytes(strip.as_bytes()[12..14].try_into().unwrap()) as usize;
+            assert!(first >= 18 && first <= second && second <= strip.as_bytes().len());
+            assert!(strip.as_bytes().len() <= Strip::MAX_BYTES);
+            assert_eq!(
+                (first % 2, second % 2, strip.as_bytes().len() % 2),
+                (0, 0, 0)
+            );
         }
     }
 
@@ -620,23 +923,23 @@ mod tests {
     #[test]
     fn flat_strip_has_no_ac_and_predictors_cross_the_row_boundary() {
         let black = encode_strip(RidgeProfile::Balanced, 64, 16, &[[0; 4]; 1024]).unwrap();
-        assert_eq!(black.bytes.len(), 54);
+        assert_eq!(black.as_bytes().len(), 54);
         assert_eq!(
-            &black.bytes[..16],
+            &black.as_bytes()[..16],
             &[1, 0x28, 64, 0, 16, 0, 0, 0, 0, 0, 54, 0, 54, 0, 0, 0]
         );
         // Wide flat significance starts 00 111111 0 000000 (15 bits/block).
-        assert_eq!(&black.bytes[16..20], &[0xfc, 0, 0x7e, 0]);
+        assert_eq!(&black.as_bytes()[16..20], &[0xfc, 0, 0x7e, 0]);
         let white = encode_strip(RidgeProfile::Balanced, 0, 0, &[[255; 4]; 1024]).unwrap();
         // One nonzero DC token adds19 bits compared to black's first Y zero;
         // unchanged white in row2 reuses the predictor, rather than resetting it.
-        assert_eq!(white.bytes.len(), 58);
+        assert_eq!(white.as_bytes().len(), 58);
         assert_eq!(
-            u16::from_le_bytes(white.bytes[10..12].try_into().unwrap()),
+            u16::from_le_bytes(white.as_bytes()[10..12].try_into().unwrap()),
             58
         );
         assert_eq!(
-            u16::from_le_bytes(white.bytes[12..14].try_into().unwrap()),
+            u16::from_le_bytes(white.as_bytes()[12..14].try_into().unwrap()),
             58
         );
         assert!(matches!(
@@ -669,14 +972,14 @@ mod grammar_checks {
                 coefficients.y[0],
                 64 * (block % 8 * 8 + block / 8 * 8 + 7) as i32
             );
-            for index in 1..64 {
+            for (index, &value) in coefficients.y.iter().enumerate().skip(1) {
                 let expected = match index {
                     1 | 2 => -128,
                     4..=11 => -16,
                     16..=47 => -2,
                     _ => 0,
                 };
-                assert_eq!(coefficients.y[index], expected);
+                assert_eq!(value, expected);
             }
         }
     }

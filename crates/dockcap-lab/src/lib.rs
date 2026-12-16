@@ -27,6 +27,13 @@ pub fn image_fixtures() -> Vec<ImageFixture> {
             255,
         ]
     });
+    // Strip 649 (zero based) of the seed 0x12345678 saturated stream.
+    // Chroma Detail needs 4094 bytes before bounded AC reduction.
+    let mut seed = 0x71f5_b334u32;
+    let saturated = std::array::from_fn(|_| {
+        let [b, g, r] = std::array::from_fn(|_| (random_byte(&mut seed) & 1) * 255);
+        [b, g, r, 255]
+    });
     let edges = std::array::from_fn(|index| match (index % 64 + index / 64) % 4 {
         0 => [3, 17, 251, 255],
         1 => [247, 4, 29, 255],
@@ -59,6 +66,7 @@ pub fn image_fixtures() -> Vec<ImageFixture> {
         ("fine_color_edges", edges),
         ("photo_like_synthetic_texture", texture),
         ("deterministic_noise", noise),
+        ("saturated_noise_649", saturated),
     ]
     .into_iter()
     .map(|(name, pixels)| ImageFixture { name, pixels })
@@ -201,7 +209,7 @@ mod tests {
     fn fixtures_are_deterministic_and_frame_budget_is_enforced() {
         let first = image_fixtures();
         let second = image_fixtures();
-        assert_eq!(first.len(), 10);
+        assert_eq!(first.len(), 11);
         for (a, b) in first.iter().zip(second) {
             assert_eq!(a.name, b.name);
             assert_eq!(a.pixels, b.pixels);

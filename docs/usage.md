@@ -85,6 +85,7 @@ validation are still pending.
 | Lid closed, panel leaves, externals untouched | `dock_scenarios` | no |
 | Session refuses to stop is retained, not dropped | `supervisor`, `dock_scenarios` | no |
 | Adapter lands on a port without DisplayPort | `diag` (from a real reading) | yes |
+| Monitor already driven natively by macOS (same EDID serial), dock offers it too | `Identity::same_panel`, manager `native_output` | registry read only: one live sink parsed |
 | Rotated display reports swapped pixel size | `topology` | no |
 | Three or more simultaneous outputs | `dock_scenarios` (fake) | no |
 
@@ -108,6 +109,11 @@ them. Without it, start fails with a message that says so.
 
 ## Codec lab and explicit hardware trial
 
+To compare a local binary with the current Ridge tables offline, run
+`cargo run --release -p dockcap-lab --bin codec_scan -- FILE`. The
+[REA investigation](codec-rea-18.md) explains the match offsets and
+the limits of static evidence.
+
 ```text
 cargo run --release -p dockcap-lab --bin codec_compare -- --iterations 200
 cargo run --release -p dockcap-lab --bin byte_codec_fidelity
@@ -120,28 +126,71 @@ encoded bytes and cold/warm CPU timings. The diagnostic inverse is not verified
 firmware behavior. Choose candidates using correctness, latency, bandwidth and
 memory measurements; synthetic results do not determine a universal winner.
 
-After closing DisplayLink Manager, inspect `dockcap displaylink usb` and use
-its current registry ID. A deliberate hardware experiment is:
+To preview both presets from a saved binary EDID, run the following command.
+It works offline without claiming a dock, creating a display or requesting
+Screen Recording access.
 
 ```text
-cargo run --release -p dockcap-cli -- displaylink drive REGISTRY_ID 1 --seconds 0 --fps 120 --refresh 120 --hidpi-width 2304 --updates damage --codec-profile chroma-detail
+cargo run --release -p dockcap-cli -- displaylink edid monitor.bin
 ```
 
-This creates a real virtual display and programs an advertised monitor timing.
-For the preferred native 4K60 setup, replace both 120 values with 60.
-Connector, refresh and workspace size must fit the attached monitor. Press Enter
-to stop; select `--codec-profile balanced` on the next start to restore the
-validated table. The new profile is still lossy and stays opt-in. The command
-restores an exact saved arrangement where available; it does not run a personal
-monitor-reconfiguration example.
+For a hardware trial, close DisplayLink Manager and run
+`dockcap displaylink usb` to find the current registry ID.
+
+```text
+cargo run --release -p dockcap-cli -- displaylink drive REGISTRY_ID auto --seconds 0 --preset quality --updates damage
+```
+
+This creates a real virtual display and programs the dock. Press Enter to
+stop. Use `--preset smooth` to favor motion. For manual control, omit
+`--preset` and choose the timing, scaling and capture rate explicitly, for
+example `--refresh 120 --fps 120 --hidpi-width 2304` on the tested M28U.
+The CLI rejects a preset combined with a manual mode offset, refresh rate,
+frame rate or logical width. Manual settings must match the panel.
 
 ## Native menu bar
 
-`RustDisplay.app` launches the Rust AppKit menu controller. It supervises one
-owned CLI child while the app is open; no Swift or Objective-C implementation
-source is required. Start, Stop, Retry, 4K60 / 1440p120 mode selection and Open Logs
-are available from the menu. The managed recipe uses connector 1, logical width 2304,
+`RustDisplay.app` supervises one driver while the app is open. The menu
+shows the active monitor name, output index and selected physical timing
+when the driver reports its display identity. The managed driver uses
 changed-region delivery and the experimental `chroma-detail` profile.
+
+| Menu choice | How the driver selects the timing |
+| --- | --- |
+| Quality · Prefer resolution | Favor a preferred desktop resolution with a refresh rate near 60 Hz. Capture is capped at 60 fps. |
+| Smooth · Prefer refresh rate | Favor higher refresh up to 120 Hz while preserving aspect ratio. Break ties in favor of more pixels. Capture is capped at 120 fps. |
+
+Both presets require supported detailed timings in the monitor's EDID.
+Rates of at least 50 Hz take priority over cinema timings. If the only
+usable timing is 75 Hz, both presets use that timing. Capture never exceeds
+the rounded output rate. With Automatic selected, both presets preserve the 2304×1296 HiDPI workspace
+on the tested 4K M28U. Lower-resolution panels normally use native points.
+A high-resolution panel uses scaled points only when the aspect ratio,
+selected timing and backing memory budget allow it.
+
+### Desktop size
+
+While RustDisplay is driving an identified monitor, open **RD → Desktop Size**.
+A smaller point count makes text and controls larger. The output resolution
+and refresh rate stay with the Quality or Smooth preset. Changing the size
+briefly reconnects the virtual display.
+
+| M28U preset | Output | Available HiDPI desktops | Native |
+| --- | --- | --- | --- |
+| Quality | 4K at 60 Hz | 1920×1080, 2304×1296, 2560×1440, 3008×1692 | 3840×2160 |
+| Smooth | 1440p at 120 Hz | 1600×900, 1920×1080, 2304×1296 | 2560×1440 |
+
+These are offline results from the saved panel EDID. Check another panel with
+`dockcap displaylink edid monitor.bin`. The menu keeps the output aspect ratio
+in whole points and limits the 2× backing frame to 128 MiB. Higher point
+counts can increase rendering cost.
+
+RustDisplay remembers the choice by monitor identity in `desktop-sizes.json`.
+If a preset cannot use that size, **Automatic (temporary)** keeps the saved
+choice for when it fits again. Choosing **Automatic** clears the override
+for this monitor. **Native** uses one point per output pixel.
+
+### Paused start
 
 For a paused start that does not discover or claim a dock:
 
@@ -150,10 +199,66 @@ cargo build --release -p dockcap-cli -p dockcap-menubar
 cargo run --release -p dockcap-menubar -- --paused
 ```
 
-The default driver is `dockcap` beside the menu executable. Settings and bounded
+Search for **RustDisplay** under All Processes in Activity Monitor. The
+packaged menu runs as `RustDisplay` and launches `RustDisplay-USB` when
+streaming. Cargo builds use `dockcap-menubar` and `dockcap` respectively.
+Both resolve the worker beside the menu executable. The packaged app retains
+the old executable names as relative links for scripts.
+
+To check a specific installed copy without starting the driver or requesting
+permission, use Launch Services with `--check-access`. Adjust the app path
+if you installed it under `/Applications`.
+
+```sh
+result="$(mktemp)"
+open -n -g --stdout "$result" "$HOME/Applications/RustDisplay.app" --args --check-access
+for attempt in 1 2 3 4 5; do
+    [ -s "$result" ] && break
+    sleep 1
+done
+if [ -s "$result" ]; then
+    cat "$result"
+else
+    echo "No access result received" >&2
+fi
+rm "$result"
+```
+
+Settings and bounded
 rotating logs live in `~/Library/Application Support/Dock Capture/manager`.
 The legacy storage directory is retained for compatibility with saved settings
 and display arrangements; renaming the app does not migrate these files.
+**Dock Output · Automatic** checks both dock outputs on start or reconnect.
+An empty output can add several seconds to startup. If two monitors are
+connected to the dock, choose **Dock Output 0** or **Dock Output 1**.
+These are driver indices. They may differ from the labels on the dock.
+An explicit selection stays on that output even if only the other output
+is occupied. Choose Automatic again to follow a single monitor across ports.
+The choice is saved separately in `dock-output.json`. Changing it restarts
+a running driver. RustDisplay drives one dock monitor at a time. Directly
+attached macOS displays can remain active alongside it.
+
+While streaming, RustDisplay also checks whether the dock still detects
+a monitor on the active output. After a four-second startup delay it samples
+the connector every 1.5 seconds. Two consecutive explicit absence replies
+end the current stream, allowing the menu to retry discovery. A missing
+reply or an EDID handler that is still busy does not count as an unplug.
+Short cable changes can fall between checks. If the monitor is still
+detected but reports **No Signal**, choose **Reconnect Display** to retrain
+the output. The check cannot confirm a picture on the panel.
+
+RustDisplay hashes manufacturer, model and a usable EDID serial to identify
+the panel. It prefers the text descriptor and falls back to the
+[base EDID numeric serial](https://github.com/torvalds/linux/blob/master/include/drm/drm_edid.h).
+It ignores common placeholder values. The resulting virtual serial
+stays the same when the USB registry ID, dock port or mode changes. macOS
+can still assign a new temporary display ID. Monitors lacking a usable serial
+keep the more conservative dock, connector and EDID identity. Duplicate
+manufacturer serials can be ambiguous. The driver refuses a virtual serial
+already in use. A previous automatic layout for this exact dock and EDID
+can be restored from either port if the old layouts agree. Older profiles
+remain on disk.
+
 The initial managed start pins the sole compatible Dell's nonempty serial;
 reconnect uses that serial with a freshly discovered registry ID. Multiple docks,
 missing identity or a changed serial refuse new admission. Unknown discovery
@@ -161,9 +266,48 @@ preserves an existing child. A busy external driver is left alone and retried
 with backoff; close DisplayLink Manager yourself before starting this driver.
 
 “USB ready” requires a versioned event after the child's first completed capture
-transfer. It is not physical panel proof. The selected mode persists; quitting
-waits for owned driver cleanup. No login item, launch agent or installation at
+transfer. If the monitor still reports no signal, choose **Reconnect Display**.
+This briefly removes the virtual desktop, waits for the owned driver to exit,
+then rechecks the pinned dock and starts a new session in the selected mode.
+With no driver running, **Retry Connection** skips the current retry delay.
+An idle desktop with no changing pixels does not trigger a restart.
+
+In macOS Displays, the virtual desktop uses the connected monitor's EDID
+product name when available, such as **M28U (RustDisplay)**. Otherwise the
+name remains **RustDisplay** followed by the output number. The label does
+not affect saved arrangements or confirm that the panel is showing a picture.
+The selected mode persists. Quitting waits for owned driver cleanup. No login item, launch agent or installation at
 login is configured.
+
+### Arrangements and favorites
+
+Open **RD → Arrange Displays…** to go to macOS Displays settings. Use **Arrange**
+there to drag the screens or choose a different main display. **Align in a Row**
+tiles the screens from left to right with their top edges aligned. **Reverse
+Display Order** reverses that row. Both keep the current main display at the
+origin. Stacked screens with equal horizontal origins need manual arrangement.
+
+1. Arrange the screens and set the desired refresh rates.
+2. Choose **Save Favorite A** or **Save Favorite B**. These snapshots are
+   independent of the automatic last-used layout. **Replace** keeps the previous
+   file as a backup in the manager folder.
+3. Choose **Apply Favorite A** or **Apply Favorite B** to restore the layout
+   and available fixed external refresh rates at the same resolution and scaling.
+   The built-in refresh rate is left alone. For a managed RustDisplay session
+   the favorite includes the preset and per-monitor desktop size. Older managed
+   favorites use Automatic. Changing either setting briefly
+   disconnects the virtual display. The app rechecks the new session before
+   applying positions and waits up to one minute. A failed layout restore may
+   leave the newly selected mode active.
+
+Arrangement and favorites stay available while waiting for a disconnected dock.
+The menu also works in **--paused** mode with macOS or DisplayLink Manager
+driving the monitors. Leave the RustDisplay driver stopped in that case.
+Favorites require the same driver, screens and logical sizes as when saved.
+A preset change can restore the managed screen’s logical size. The app checks
+the entire arrangement again after reconnecting.
+Mirrored or ambiguous displays cannot be rearranged with these commands.
+The app never applies a favorite just because a monitor was connected.
 
 At the 2026-10-16 permission-recovery checkpoint, the installed app at
 `~/Applications/RustDisplay.app` appeared as RustDisplay in Screen Recording
@@ -172,13 +316,19 @@ submitted and completed frames and received heartbeat acknowledgements. macOS
 reported all three displays at the saved positions. The user confirmed that the TV desktop returned and pointer/window movement
 worked. Cable reconnect after this recovery remains a separate, unverified check. A visible menu or an accepted USB transfer is not proof of a working panel.
 
-On launch or an explicit Start action, the native app checks Screen Recording
-access and asks macOS to register a permission request when needed. Enable
-RustDisplay under System Settings → Privacy & Security → Screen & System Audio
-Recording, then use Quit & Reopen if offered. Automatic driver retries do not
-request permission. Development commands may require permission for their host
-terminal; a new app identity does not inherit that permission. Keep DisplayLink
-Manager and other standalone Rust driver instances closed during a managed trial.
+Launch and **Start** check whether DisplayLink Manager is running before
+checking Screen Recording permission. With the vendor app open, RustDisplay
+leaves the driver stopped and keeps layout controls available. The check
+looks for the vendor app itself. Its background XPC helper may stay running.
+Quit DisplayLink Manager and select **Start** to switch drivers.
+
+Launch, Start and retries never request permission or open Settings. Use
+**Screen Recording Access…** to request access explicitly. When Settings
+already shows an enabled RustDisplay, check which copy is open. Two ad-hoc
+builds can have the same name and bundle ID but different signing requirements.
+Keep the approved copy in a stable location. A new signed identity can require
+a separate grant. Development commands may require permission for their host
+terminal.
 
 ## Packaging
 

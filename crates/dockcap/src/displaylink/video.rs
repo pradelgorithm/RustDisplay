@@ -7,6 +7,7 @@ use super::{
 use std::borrow::Cow;
 mod arm;
 mod damage;
+mod hints;
 mod workers;
 pub use arm::{decoder_configuration, encode_opening, ArmTokens};
 pub use damage::{DamageEncoder, PreparedUpdate, RefreshedSurface};
@@ -46,6 +47,7 @@ pub struct BgraSurface<'a> {
     width: u16,
     height: u16,
     pixels: SurfacePixels<'a>,
+    capture: Option<&'a crate::FrameMeta>,
 }
 
 enum SurfacePixels<'a> {
@@ -69,8 +71,26 @@ impl<'a> BgraSurface<'a> {
         Ok(Self {
             width,
             height,
+            capture: None,
             pixels: SurfacePixels::Borrowed { row_bytes, bytes },
         })
+    }
+
+    /// Use only with metadata from the same capture callback. Dirty
+    /// rectangles must cover all changed pixels in surface pixel coordinates.
+    /// Call new() instead when that contract cannot be guaranteed.
+    pub fn from_capture(meta: &'a crate::FrameMeta, bytes: &'a [u8]) -> Result<Self, Error> {
+        if meta.format != crate::PixelFormat::Bgra8 {
+            return Err(Error::Surface);
+        }
+        let mut surface = Self::new(
+            u16::try_from(meta.width).map_err(|_| Error::Surface)?,
+            u16::try_from(meta.height).map_err(|_| Error::Surface)?,
+            meta.bytes_per_row,
+            bytes,
+        )?;
+        surface.capture = Some(meta);
+        Ok(surface)
     }
 
     /// A solid source used for test patterns and shutdown, without allocating
@@ -82,12 +102,28 @@ impl<'a> BgraSurface<'a> {
         Ok(Self {
             width,
             height,
+            capture: None,
             pixels: SurfacePixels::Solid(pixel),
         })
     }
 
     pub fn dimensions(&self) -> (u16, u16) {
         (self.width, self.height)
+    }
+
+    /// Reject impossible full frames before allocating slots or encoding.
+    /// Even the shortest main stream needs 16 blocks × 3 planes × two
+    /// one-bit fields (extent and DC). Add 18 strip bytes, its 2-byte
+    /// length, at least one record header per band and the frame trailer.
+    fn check_full_budget(&self, budget: usize) -> Result<(), Error> {
+        let columns = usize::from(self.width).div_ceil(64);
+        let rows = usize::from(self.height).div_ceil(16);
+        // Both dimensions are u16, so this bound also fits a 32-bit usize.
+        let minimum = rows * (columns * (12 + 18 + 2) + 16) + 96;
+        if minimum > budget {
+            return Err(Error::Budget(budget));
+        }
+        Ok(())
     }
 
     fn tile(&self, left: usize, top: usize) -> [[u8; 4]; 1024] {
@@ -115,11 +151,22 @@ impl<'a> BgraSurface<'a> {
     // Cache tiles are produced only by tile(), which zero-pads edge pixels.
     // Compare the visible rows in place rather than copying and clearing 4KiB
     // of scratch pixels for every tile just to learn whether it changed.
-    fn tile_matches(&self, left: usize, top: usize, cached: &[[u8; 4]; 1024]) -> bool {
+    fn tile_matches(&self, left: usize, top: usize, cached: &CachedPixels) -> bool {
         let width = usize::from(self.width).saturating_sub(left).min(64);
         let height = usize::from(self.height).saturating_sub(top).min(16);
+        let solid_row;
+        let (pixels, stride): (&[[u8; 4]], usize) = match cached {
+            CachedPixels::Raw(tile) => (tile.as_slice(), 64),
+            CachedPixels::Solid(pixel) => {
+                if let SurfacePixels::Solid(actual) = self.pixels {
+                    return actual == *pixel;
+                }
+                solid_row = [*pixel; 64];
+                (&solid_row, 0)
+            }
+        };
         for row in 0..height {
-            let expected = &cached[row * 64..row * 64 + width];
+            let expected = &pixels[row * stride..row * stride + width];
             let same = match self.pixels {
                 SurfacePixels::Solid(pixel) => expected.iter().all(|&value| value == pixel),
                 SurfacePixels::Borrowed { row_bytes, bytes } => {
@@ -132,6 +179,24 @@ impl<'a> BgraSurface<'a> {
             }
         }
         true
+    }
+
+    // A previously flat tile often just changes color. Validate the new
+    // pixel directly in the locked rows instead of staging a 4 KiB tile.
+    // Partial tiles need the normal zero padding before classification.
+    fn full_tile_color(&self, left: usize, top: usize) -> Option<[u8; 4]> {
+        if left + 64 > usize::from(self.width) || top + 16 > usize::from(self.height) {
+            return None;
+        }
+        let pixel = match self.pixels {
+            SurfacePixels::Solid(pixel) => return Some(pixel),
+            SurfacePixels::Borrowed { row_bytes, bytes } => {
+                let start = top * row_bytes + left * 4;
+                bytes[start..start + 4].try_into().ok()?
+            }
+        };
+        self.tile_matches(left, top, &CachedPixels::Solid(pixel))
+            .then_some(pixel)
     }
 
     fn strips(&self) -> impl Iterator<Item = (usize, u16, u16, [[u8; 4]; 1024])> + '_ {
@@ -172,8 +237,50 @@ pub enum FrameKind {
     Running,
 }
 
+type Tile = [[u8; 4]; 1024];
+enum CachedPixels {
+    Solid([u8; 4]),
+    Raw(Box<Tile>),
+}
+
+impl CachedPixels {
+    fn heap_bytes(&self) -> usize {
+        match self {
+            Self::Solid(_) => 0,
+            Self::Raw(_) => TILE_BYTES,
+        }
+    }
+    fn matches(&self, tile: &Tile) -> bool {
+        match self {
+            Self::Raw(cached) => cached.as_ref() == tile,
+            Self::Solid(pixel) => uniform(tile) == Some(*pixel),
+        }
+    }
+}
+
+// Test all four channels and all padding, including the last pixel. A cheap
+// first-pair check avoids a long comparison for most non-uniform sources.
+fn uniform(tile: &Tile) -> Option<[u8; 4]> {
+    (tile[0] == tile[1] && tile[..1023] == tile[1..]).then_some(tile[0])
+}
+
+fn encode_tile(
+    profile: RidgeProfile,
+    x: u16,
+    y: u16,
+    pixels: &Tile,
+    previous: Option<haar::Strip>,
+) -> Result<(haar::Strip, Option<[u8; 4]>), Error> {
+    let solid = uniform(pixels);
+    let strip = match solid {
+        Some(pixel) => haar::encode_solid_strip(profile, x, y, pixel, previous)?,
+        None => haar::encode_strip_reusing(profile, x, y, pixels, previous)?,
+    };
+    Ok((strip, solid))
+}
+
 struct CachedStrip {
-    pixels: Box<[[u8; 4]; 1024]>,
+    pixels: CachedPixels,
     strip: haar::Strip,
 }
 const TILE_BYTES: usize = std::mem::size_of::<[[u8; 4]; 1024]>();
@@ -210,6 +317,10 @@ impl FrameEncoder {
         kind: FrameKind,
         max_output_bytes: usize,
     ) -> Result<Vec<u8>, Error> {
+        if connector > 1 {
+            return Err(Error::Connector);
+        }
+        surface.check_full_budget(max_output_bytes)?;
         self.reset(surface.dimensions());
         encode_frame_inner(
             self.profile,
@@ -243,60 +354,91 @@ impl FrameEncoder {
         x: u16,
         y: u16,
         pixels: &[[u8; 4]; 1024],
-    ) -> Result<(Cow<'_, haar::Strip>, bool), Error> {
+    ) -> Result<Cow<'_, haar::Strip>, Error> {
         let unchanged = self
             .slots
             .get(index)
             .and_then(Option::as_ref)
-            .is_some_and(|cached| cached.pixels.as_ref() == pixels);
+            .is_some_and(|cached| cached.pixels.matches(pixels));
         if unchanged {
-            return Ok((
-                Cow::Borrowed(&self.slots[index].as_ref().unwrap().strip),
-                false,
-            ));
+            return Ok(Cow::Borrowed(&self.slots[index].as_ref().unwrap().strip));
         }
-        let strip = haar::encode_strip(self.profile, x, y, pixels)?;
         if let Some(slot) = self.slots.get_mut(index) {
-            let old_size = cached_size(slot);
-            let retained_without_slot = self.retained - old_size;
+            self.retained -= cached_size(slot);
             let (strip, size) = replace_strip(
                 slot,
+                self.profile,
+                x,
+                y,
                 pixels,
-                strip,
-                self.budget.saturating_sub(retained_without_slot),
-            );
-            self.retained = retained_without_slot + size;
-            return Ok((strip, true));
+                self.budget - self.retained,
+            )?;
+            self.retained += size;
+            return Ok(strip);
         }
-        Ok((Cow::Owned(strip), true))
+        let (strip, _) = encode_tile(self.profile, x, y, pixels, None)?;
+        Ok(Cow::Owned(strip))
+    }
+
+    #[cfg(test)]
+    fn refresh(&mut self, surface: &BgraSurface<'_>, workers: usize) -> Result<Vec<bool>, Error> {
+        let mut changed = vec![
+            false;
+            usize::from(surface.width).div_ceil(64)
+                * usize::from(surface.height).div_ceil(16)
+        ];
+        self.refresh_into(surface, workers, &mut changed, hints::Scan::Full)?;
+        Ok(changed)
     }
 
     /// Refresh a complete computational cache. Pixels remain borrowed from the
     /// locked capture buffer until all pool work completes. Only changed tiles
     /// are encoded; unchanged frames do not initialize or submit pool work.
-    fn refresh(
+    fn refresh_into(
         &mut self,
         surface: &BgraSurface<'_>,
         worker_limit: usize,
-    ) -> Result<Vec<bool>, Error> {
+        changed: &mut [bool],
+        scan: hints::Scan,
+    ) -> Result<usize, Error> {
         let columns = usize::from(surface.width).div_ceil(64);
         let count = columns * usize::from(surface.height).div_ceil(16);
-        let changed: Vec<_> = (0..count)
-            .map(|index| {
-                !self
-                    .slots
-                    .get(index)
-                    .and_then(Option::as_ref)
-                    .is_some_and(|cached| {
-                        surface.tile_matches(
-                            index % columns * 64,
-                            index / columns * 16,
-                            &cached.pixels,
-                        )
-                    })
-            })
-            .collect();
-        let dirty_count = changed.iter().filter(|&&dirty| dirty).count();
+        if changed.len() != count {
+            return Err(Error::Surface);
+        }
+        let differs = |index: usize| {
+            !self
+                .slots
+                .get(index)
+                .and_then(Option::as_ref)
+                .is_some_and(|cached| {
+                    surface.tile_matches(index % columns * 64, index / columns * 16, &cached.pixels)
+                })
+        };
+        let mut missed = 0;
+        for (index, dirty) in changed.iter_mut().enumerate() {
+            let candidate = *dirty;
+            if scan == hints::Scan::Sparse && !candidate {
+                continue;
+            }
+            *dirty = differs(index);
+            if scan == hints::Scan::Audit && *dirty && !candidate {
+                missed += 1;
+            }
+        }
+        let mut dirty_count = changed.iter().filter(|&&dirty| dirty).count();
+        if scan == hints::Scan::Sparse && dirty_count == 0 {
+            // A nonempty report with no matching change could be in the
+            // wrong coordinate space. Check the rest before declaring idle.
+            for (index, dirty) in changed.iter_mut().enumerate() {
+                *dirty = differs(index);
+            }
+            dirty_count = changed.iter().filter(|&&dirty| dirty).count();
+            missed = dirty_count;
+        }
+        if dirty_count == 0 {
+            return Ok(missed);
+        }
         let complete_bytes = self.slots.len().checked_mul(
             TILE_BYTES + haar::Strip::MAX_BYTES + std::mem::size_of::<Option<CachedStrip>>(),
         );
@@ -306,7 +448,6 @@ impl FrameEncoder {
             || self.slots.len() != changed.len()
             || !complete_bytes.is_some_and(|size| size <= self.budget)
         {
-            let columns = usize::from(surface.width).div_ceil(64);
             for (index, &dirty) in changed.iter().enumerate() {
                 if dirty {
                     let x = (index % columns * 64) as u16;
@@ -315,10 +456,9 @@ impl FrameEncoder {
                     self.strip(index, x, y, &pixels)?;
                 }
             }
-            return Ok(changed);
+            return Ok(missed);
         }
         let profile = self.profile;
-        let columns = usize::from(surface.width).div_ceil(64);
         // Each disjoint chunk has its worst-case cache reserve. Reuse the
         // bounded owned pool; no producer queue or capture-buffer copy escapes
         // the synchronous install call, including errors and worker panics.
@@ -340,14 +480,28 @@ impl FrameEncoder {
                         }
                         let x = (index % columns * 64) as u16;
                         let y = (index / columns * 16) as u16;
+                        if let Some(CachedStrip {
+                            pixels: CachedPixels::Solid(old),
+                            strip,
+                        }) = slot
+                        {
+                            if let Some(pixel) =
+                                surface.full_tile_color(usize::from(x), usize::from(y))
+                            {
+                                *strip = haar::encode_solid_strip(profile, x, y, pixel, None)?;
+                                *old = pixel;
+                                continue;
+                            }
+                        }
                         let pixels = surface.tile(usize::from(x), usize::from(y));
-                        let encoded = haar::encode_strip(profile, x, y, &pixels)?;
                         let _ = replace_strip(
                             slot,
+                            profile,
+                            x,
+                            y,
                             &pixels,
-                            encoded,
                             TILE_BYTES + haar::Strip::MAX_BYTES,
-                        );
+                        )?;
                     }
                     Ok(())
                 },
@@ -356,41 +510,44 @@ impl FrameEncoder {
         self.retained = self.slots.len() * std::mem::size_of::<Option<CachedStrip>>()
             + self.slots.iter().map(cached_size).sum::<usize>();
         result?;
-        Ok(changed)
+        Ok(missed)
     }
 }
 
 fn cached_size(slot: &Option<CachedStrip>) -> usize {
-    slot.as_ref()
-        .map_or(0, |entry| TILE_BYTES + entry.strip.as_bytes().len())
+    slot.as_ref().map_or(0, |entry| {
+        entry.pixels.heap_bytes() + entry.strip.heap_bytes()
+    })
 }
 
-// The sole cache-installation rule, shared by serial and parallel refresh.
+// Install a materialized tile for either serial or parallel refresh.
 fn replace_strip<'a>(
     slot: &'a mut Option<CachedStrip>,
-    pixels: &[[u8; 4]; 1024],
-    strip: haar::Strip,
+    profile: RidgeProfile,
+    x: u16,
+    y: u16,
+    pixels: &Tile,
     available: usize,
-) -> (Cow<'a, haar::Strip>, usize) {
-    let size = TILE_BYTES + strip.as_bytes().len();
-    if size <= available {
-        match slot {
-            Some(cached) => {
-                *cached.pixels = *pixels;
-                cached.strip = strip;
-            }
-            None => {
-                *slot = Some(CachedStrip {
-                    pixels: Box::new(*pixels),
-                    strip,
-                })
-            }
-        }
-        (Cow::Borrowed(&slot.as_ref().unwrap().strip), size)
-    } else {
-        *slot = None;
-        (Cow::Owned(strip), 0)
+) -> Result<(Cow<'a, haar::Strip>, usize), Error> {
+    let (old_pixels, old_strip) = match slot.take() {
+        Some(cached) => (Some(cached.pixels), Some(cached.strip)),
+        None => (None, None),
+    };
+    let (strip, solid) = encode_tile(profile, x, y, pixels, old_strip)?;
+    let size = strip.heap_bytes() + if solid.is_some() { 0 } else { TILE_BYTES };
+    if size > available {
+        return Ok((Cow::Owned(strip), 0));
     }
+    let pixels = match (solid, old_pixels) {
+        (Some(pixel), _) => CachedPixels::Solid(pixel),
+        (None, Some(CachedPixels::Raw(mut buffer))) => {
+            *buffer = *pixels;
+            CachedPixels::Raw(buffer)
+        }
+        (None, _) => CachedPixels::Raw(Box::new(*pixels)),
+    };
+    let installed = slot.insert(CachedStrip { pixels, strip });
+    Ok((Cow::Borrowed(&installed.strip), size))
 }
 
 /// Encode one full Ridge frame in raster order, followed by its three closing
@@ -426,13 +583,19 @@ fn encode_frame_inner(
     mut cache: Option<&mut FrameEncoder>,
 ) -> Result<Vec<u8>, Error> {
     let mut records = FrameRecords::new(connector, sequence, kind, max_output_bytes)?;
+    if cache.is_none() {
+        surface.check_full_budget(max_output_bytes)?;
+    }
     for (index, left, top, pixels) in surface.strips() {
         match cache.as_deref_mut() {
             Some(cache) => {
-                let (strip, _) = cache.strip(index, left, top, &pixels)?;
+                let strip = cache.strip(index, left, top, &pixels)?;
                 records.push(&strip)?;
             }
-            None => records.push(&haar::encode_strip(profile, left, top, &pixels)?)?,
+            None => {
+                let (strip, _) = encode_tile(profile, left, top, &pixels, None)?;
+                records.push(&strip)?;
+            }
         }
     }
     records.finish()
@@ -457,8 +620,8 @@ fn encode_strips<'a>(
 /// Own record framing while borrowing cached strips. No cloned strip is needed to serialize the same encoded content.
 struct FrameRecords {
     out: Vec<u8>,
-    body: Vec<u8>,
-    top: Option<u16>,
+    // The open record lives in out. Its 16-byte header is filled on flush.
+    open: Option<(usize, u16)>,
     connector: u8,
     sequence: u32,
     kind: FrameKind,
@@ -485,8 +648,7 @@ impl FrameRecords {
         }
         Ok(Self {
             out: output,
-            body: Vec::new(),
-            top: None,
+            open: None,
             connector,
             sequence,
             kind,
@@ -494,7 +656,7 @@ impl FrameRecords {
         })
     }
     fn flush(&mut self) -> Result<(), Error> {
-        if let Some(top) = self.top {
+        if let Some((start, top)) = self.open.take() {
             let sub = u16::from(self.connector)
                 | (((top / 16) & 1) << 4)
                 | if self.kind == FrameKind::Running {
@@ -502,22 +664,38 @@ impl FrameRecords {
                 } else {
                     0
                 };
-            finish_record(&mut self.out, sub, &self.body, self.budget)?;
-            self.body.clear();
+            let body = self.out.len() - start - 16;
+            let padded = body.next_multiple_of(16);
+            let header = wire::header(4, sub, (padded - body) as u16, 0, padded)?;
+            self.out[start..start + 16].copy_from_slice(&header);
+            // push has already reserved and charged padding.
+            self.out.resize(start + 16 + padded, 0);
         }
         Ok(())
     }
     fn push(&mut self, strip: &haar::Strip) -> Result<(), Error> {
         let bytes = strip.as_bytes();
-        if self.top.is_some_and(|top| {
-            top != strip.y() || (18 + self.body.len() + bytes.len()).next_multiple_of(16) > 4080
-        }) {
+        let entry = 2 + bytes.len();
+        if self
+            .open
+            .is_some_and(|(start, top)| top != strip.y() || self.out.len() - start + entry > 4080)
+        {
             self.flush()?;
         }
-        self.top = Some(strip.y());
-        self.body
+        let header = if self.open.is_none() { 16 } else { 0 };
+        let len = self.out.len();
+        // All records start aligned. Reserve the entire eventual record
+        // including its padding before changing the destination.
+        let tail = len % 16;
+        let additional = (tail + header + entry).next_multiple_of(16) - tail;
+        reserve_output(&mut self.out, additional, self.budget)?;
+        if self.open.is_none() {
+            self.open = Some((len, strip.y()));
+            self.out.extend_from_slice(&[0; 16]);
+        }
+        self.out
             .extend_from_slice(&(bytes.len() as u16).to_le_bytes());
-        self.body.extend_from_slice(bytes);
+        self.out.extend_from_slice(bytes);
         Ok(())
     }
     fn finish(mut self) -> Result<Vec<u8>, Error> {
@@ -540,6 +718,8 @@ pub(crate) fn restate_frame(frame: &mut [u8], connector: u8, sequence: u32) -> R
     Ok(())
 }
 
+// Independent buffered reference for the single-pass record builder.
+#[cfg(test)]
 fn finish_record(out: &mut Vec<u8>, sub: u16, body: &[u8], budget: usize) -> Result<(), Error> {
     let padding = (16 - body.len() % 16) % 16;
     let header = wire::header(4, sub, padding as u16, 0, body.len() + padding)?;
@@ -588,6 +768,113 @@ mod tests {
     use super::*;
 
     #[test]
+    fn direct_records_match_buffered_framing_and_exact_budget() {
+        for kind in [FrameKind::Opening, FrameKind::Running] {
+            let mut reference = Vec::new();
+            let mut strips = Vec::new();
+            for y in [0, 16, 32] {
+                let mut body = Vec::new();
+                let sub =
+                    1 | (((y / 16) & 1) << 4) | if kind == FrameKind::Running { 0x20 } else { 0 };
+                for n in 0..96u16 {
+                    let strip = haar::encode_solid_strip(
+                        RidgeProfile::Balanced,
+                        n * 64,
+                        y,
+                        [n as u8, 0, 255, 255],
+                        None,
+                    )
+                    .unwrap();
+                    let payload = strip.as_bytes();
+                    if (18 + body.len() + payload.len()).next_multiple_of(16) > 4080 {
+                        finish_record(&mut reference, sub, &body, usize::MAX).unwrap();
+                        body.clear();
+                    }
+                    body.extend_from_slice(&(payload.len() as u16).to_le_bytes());
+                    body.extend_from_slice(payload);
+                    strips.push(strip);
+                }
+                finish_record(&mut reference, sub, &body, usize::MAX).unwrap();
+            }
+            reference.extend_from_slice(&frame_trailer(1, 255).unwrap());
+            let encode = |budget| {
+                encode_strips(
+                    strips.iter().map(Ok),
+                    1,
+                    255,
+                    kind,
+                    budget,
+                    vec![0xff; budget],
+                )
+            };
+            assert_eq!(encode(reference.len()).unwrap(), reference);
+            assert!(matches!(encode(reference.len() - 1), Err(Error::Budget(_))));
+            let mut records = FrameRecords::new(1, 255, kind, 79).unwrap();
+            assert!(matches!(records.push(&strips[0]), Err(Error::Budget(79))));
+            assert!(records.out.is_empty() && records.open.is_none());
+        }
+    }
+
+    #[test]
+    fn impossible_full_budget_rejects_before_work_or_cache_allocation() {
+        let huge = BgraSurface::solid(u16::MAX, u16::MAX, [255; 4]).unwrap();
+        let mut cache = FrameEncoder::new(RidgeProfile::Balanced, 64 * 1024 * 1024);
+        let limit = 64 * 1024 * 1024;
+        assert!(matches!(
+            cache.encode(&huge, 0, 0, FrameKind::Running, limit),
+            Err(Error::Budget(_))
+        ));
+        assert!(cache.dimensions.is_none() && cache.slots.is_empty() && cache.workers.is_none());
+        assert!(matches!(
+            encode_frame(
+                RidgeProfile::Balanced,
+                &huge,
+                0,
+                0,
+                FrameKind::Running,
+                limit
+            ),
+            Err(Error::Budget(_))
+        ));
+    }
+
+    #[test]
+    fn compact_pixels_expand_and_release_without_losing_alpha_or_edge_padding() {
+        let mut source = [[21; 4]; 1024];
+        let mut cache = FrameEncoder::new(RidgeProfile::ChromaDetail, 65536);
+        cache.reset((64, 16));
+        for (step, alpha) in [21, 21, 22, 22, 21].into_iter().enumerate() {
+            source[1023][3] = alpha;
+            let surface = BgraSurface::new(64, 16, 256, source.as_flattened()).unwrap();
+            assert_eq!(cache.refresh(&surface, 1).unwrap(), [step % 2 == 0]);
+            let slot = cache.slots[0].as_ref().unwrap();
+            assert_eq!(
+                slot.pixels.heap_bytes(),
+                if alpha == 21 { 0 } else { TILE_BYTES }
+            );
+            assert_eq!(
+                cache.retained,
+                std::mem::size_of::<Option<CachedStrip>>()
+                    + slot.pixels.heap_bytes()
+                    + slot.strip.heap_bytes()
+            );
+            assert_eq!(
+                slot.strip.as_bytes(),
+                haar::encode_strip(cache.profile, 0, 0, &source)
+                    .unwrap()
+                    .as_bytes()
+            );
+        }
+        let edge = BgraSurface::solid(63, 16, [21; 4]).unwrap();
+        cache.reset(edge.dimensions());
+        cache.refresh(&edge, 1).unwrap();
+        assert!(matches!(
+            cache.slots[0].as_ref().unwrap().pixels,
+            CachedPixels::Raw(_)
+        ));
+    }
+
+    #[test]
     fn changed_tile_scan_ignores_row_padding_and_checks_the_last_edge_pixel() {
         let mut source = vec![17; 288 * 17];
         let mut encoder = FrameEncoder::new(RidgeProfile::Balanced, 65536);
@@ -627,6 +914,38 @@ mod tests {
         assert_eq!(record.auxiliary(), 13);
         assert_eq!(&record.body()[..3], &[1, 2, 3]);
         assert_eq!(&record.body()[3..], &[0; 13]);
+    }
+
+    #[test]
+    fn parallel_flat_recolor_matches_materialized_tiles_with_padding_and_alpha() {
+        let mut cache = FrameEncoder::new(RidgeProfile::Balanced, 16 * 1024 * 1024);
+        let (width, height) = (2049, 257);
+        let stride = (width as usize + 3) * 4;
+        cache.reset((width, height));
+        for step in 0..4u8 {
+            let mut bytes = vec![step; stride * height as usize];
+            for row in bytes.chunks_exact_mut(stride) {
+                row[width as usize * 4..].fill(99);
+            }
+            if step == 2 {
+                // The last alpha in the first tile breaks the uniform run.
+                bytes[15 * stride + 63 * 4 + 3] ^= 1;
+            }
+            let surface = BgraSurface::new(width, height, stride, &bytes).unwrap();
+            assert_eq!(
+                surface.full_tile_color(0, 0),
+                (step != 2).then_some([step; 4])
+            );
+            assert!(surface.full_tile_color(2048, 0).is_none());
+            assert!(surface.full_tile_color(0, 256).is_none());
+            assert!(cache.refresh(&surface, 8).unwrap().iter().all(|&v| v));
+            for (index, x, y, tile) in surface.strips() {
+                let cached = cache.slots[index].as_ref().unwrap();
+                assert!(cached.pixels.matches(&tile));
+                let expected = haar::encode_strip(cache.profile, x, y, &tile).unwrap();
+                assert_eq!(cached.strip.as_bytes(), expected.as_bytes());
+            }
+        }
     }
 
     #[test]

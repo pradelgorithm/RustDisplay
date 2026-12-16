@@ -39,6 +39,7 @@ impl PixelFormat {
 #[derive(Debug, Clone)]
 pub struct FrameMeta {
     pub display_id: u32,
+    /// Capture callback ordinal. Skipped samples leave gaps.
     pub sequence: u64,
     pub width: usize,
     pub height: usize,

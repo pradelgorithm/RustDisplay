@@ -1,4 +1,9 @@
 //! Bounded, explicitly owned driver supervision. This crate has no UI or AppKit.
+use dockcap::{
+    displaylink::scaling::{self, DesktopSizes, Preferences, Scale},
+    driver_event::SourceLayout,
+    layout::Identity,
+};
 use std::{
     fs::{self, File, OpenOptions},
     io::{self, Read, Write},
@@ -8,6 +13,11 @@ use std::{
     thread::{self, JoinHandle},
     time::{Duration, Instant},
 };
+
+#[cfg(target_os = "macos")]
+mod favorites;
+#[cfg(target_os = "macos")]
+pub use favorites::{Favorite, Slot};
 
 const LOG_LIMIT: u64 = 2 * 1024 * 1024;
 const GRACE: Duration = Duration::from_secs(15);
@@ -28,9 +38,40 @@ fn error(value: impl std::fmt::Display) -> Error {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub enum PreferredMode {
+    // Keep existing settings and favorites readable by the installed version.
     #[default]
-    Native4k60,
-    Smooth1440p120,
+    #[serde(rename = "Native4k60")]
+    Quality,
+    #[serde(rename = "Smooth1440p120")]
+    Smooth,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DockOutput {
+    #[default]
+    Auto,
+    Zero,
+    One,
+}
+
+impl DockOutput {
+    fn argument(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::Zero => "0",
+            Self::One => "1",
+        }
+    }
+
+    fn load(dir: &Path) -> Result<Self> {
+        match bounded_read(&dir.join("dock-output.json"), 128) {
+            Ok(bytes) if bytes.len() <= 128 => serde_json::from_slice(&bytes).map_err(error),
+            Ok(_) => Err(error("Dock output preference too large")),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Self::Auto),
+            Err(e) => Err(error(e)),
+        }
+    }
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum State {
@@ -47,6 +88,8 @@ pub enum State {
 pub struct Snapshot {
     pub state: State,
     pub mode: PreferredMode,
+    pub output: DockOutput,
+    pub desktop: Option<(Identity, DesktopSizes)>,
     pub enabled: bool,
     pub message: String,
     pub child_id: Option<u32>,
@@ -199,19 +242,25 @@ fn load_settings(dir: &Path) -> Result<Settings> {
 fn save_settings(dir: &Path, settings: &Settings) -> Result<()> {
     validate_settings(settings)?;
     let bytes = serde_json::to_vec(settings).map_err(error)?;
-    let target = dir.join("settings.json");
-    let temporary = dir.join("settings.json.new");
+    replace_json(dir, "settings.json", &bytes, 4096)
+}
+fn replace_json(dir: &Path, name: &str, bytes: &[u8], limit: u64) -> Result<()> {
+    if bytes.len() as u64 > limit {
+        return Err(error("Settings too large"));
+    }
+    let target = dir.join(name);
+    let temporary = dir.join(format!("{name}.new"));
     let mut file = OpenOptions::new()
         .write(true)
         .create_new(true)
         .open(&temporary)
         .map_err(error)?;
     let result = (|| {
-        file.write_all(&bytes).map_err(error)?;
+        file.write_all(bytes).map_err(error)?;
         file.sync_all().map_err(error)?;
-        match bounded_read(&target, 4096) {
-            Ok(previous) if previous.len() <= 4096 => {
-                let backup_new = dir.join("settings.json.bak.new");
+        match bounded_read(&target, limit) {
+            Ok(previous) if previous.len() as u64 <= limit => {
+                let backup_new = dir.join(format!("{name}.bak.new"));
                 let mut backup = OpenOptions::new()
                     .write(true)
                     .create_new(true)
@@ -220,7 +269,7 @@ fn save_settings(dir: &Path, settings: &Settings) -> Result<()> {
                 let backup_result = (|| {
                     backup.write_all(&previous).map_err(error)?;
                     backup.sync_all().map_err(error)?;
-                    fs::rename(&backup_new, dir.join("settings.json.bak")).map_err(error)?;
+                    fs::rename(&backup_new, dir.join(format!("{name}.bak"))).map_err(error)?;
                     Ok(())
                 })();
                 if backup_result.is_err() {
@@ -228,7 +277,7 @@ fn save_settings(dir: &Path, settings: &Settings) -> Result<()> {
                 }
                 backup_result?;
             }
-            Ok(_) => return Err(error("Existing manager settings exceed4096bytes")),
+            Ok(_) => return Err(error("Existing settings exceed size limit")),
             Err(e) if e.kind() == io::ErrorKind::NotFound => (),
             Err(e) => return Err(error(e)),
         }
@@ -325,8 +374,11 @@ fn reader(
 
 #[derive(Default)]
 struct Events {
+    source: Option<u32>,
+    layout: Option<dockcap::driver_event::SourceLayout>,
     ready: bool,
     failed: bool,
+    output_issue: Option<&'static str>,
     completed_frames: u64,
 }
 
@@ -357,7 +409,19 @@ fn event_reader(
                             {
                                 let mut state = events.lock().map_err(error)?;
                                 match event.event {
+                                    Lifecycle::Layout => {
+                                        if state.ready && state.source == event.source_id {
+                                            state.layout = event.layout;
+                                        }
+                                    }
+                                    Lifecycle::OutputAmbiguous => state.output_issue = Some("Two dock monitors found. Choose Dock Output 0 or 1."),
+                                    Lifecycle::OutputMissing => state.output_issue = Some("No monitor detected on the selected dock output."),
+                                    Lifecycle::NativeOutput => state.output_issue = Some("macOS already drives this monitor over DisplayPort. No duplicate desktop was created."),
+                                    Lifecycle::NoTiming => state.output_issue = Some("No supported display timing. Check the monitor settings or open logs."),
                                     Lifecycle::Ready => {
+                                        state.output_issue = None;
+                                        state.source = event.source_id;
+                                        state.layout = None;
                                         state.ready = true;
                                         state.completed_frames =
                                             event.completed_frames.unwrap_or(0);
@@ -527,7 +591,23 @@ fn start_reaper() {
     }
 }
 
+const SIZE_FILE: &str = "desktop-sizes.json";
+
+fn load_sizes(dir: &Path) -> Result<Preferences> {
+    match bounded_read(&dir.join(SIZE_FILE), scaling::SIZES_LIMIT as u64) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Preferences::new()),
+        other => scaling::parse_preferences(&other.map_err(error)?).map_err(error),
+    }
+}
+
+fn save_sizes(dir: &Path, sizes: &Preferences) -> Result<()> {
+    let bytes = serde_json::to_vec(sizes).map_err(error)?;
+    scaling::parse_preferences(&bytes).map_err(error)?;
+    replace_json(dir, SIZE_FILE, &bytes, scaling::SIZES_LIMIT as u64)
+}
+
 pub struct Manager {
+    sizes: Preferences,
     instance: Option<File>,
     process_guard: Option<ProcessGuard>,
     cli_path: PathBuf,
@@ -536,6 +616,7 @@ pub struct Manager {
     log_path: PathBuf,
     enabled: bool,
     mode: PreferredMode,
+    output: DockOutput,
     serial: Option<String>,
     state: State,
     message: String,
@@ -554,9 +635,11 @@ impl Manager {
         fs::create_dir_all(&data_dir).map_err(error)?;
         let instance = instance_lock(&data_dir)?;
         let settings = load_settings(&data_dir)?;
+        let output = DockOutput::load(&data_dir)?;
         let log_path = data_dir.join("driver.log");
         let log = Arc::new(Mutex::new(Log::new(log_path.clone()).map_err(error)?));
         Ok(Self {
+            sizes: load_sizes(&data_dir)?,
             instance: Some(instance),
             process_guard: Some(process_guard),
             cli_path,
@@ -565,6 +648,7 @@ impl Manager {
             log_path,
             enabled: false,
             mode: settings.preferred_mode,
+            output,
             serial: settings.dock_serial,
             state: State::Stopped,
             message: String::new(),
@@ -579,7 +663,7 @@ impl Manager {
     }
     pub fn start(&mut self) {
         self.enabled = true;
-        self.retry();
+        self.reset_backoff();
     }
     pub fn stop(&mut self) -> Result<()> {
         self.enabled = false;
@@ -591,28 +675,100 @@ impl Manager {
         }
         Ok(())
     }
-    pub fn retry(&mut self) {
+    fn reset_backoff(&mut self) {
         self.retry_at = Instant::now();
         self.failures = 0;
         self.last_discovery = None;
     }
+    /// Explicit reconnect also retrains a link that still acknowledges USB
+    /// transfers. Keep ownership until tick has reaped the driver and readers.
+    pub fn retry(&mut self) -> Result<()> {
+        self.reset_backoff();
+        if let Some(owned) = self.owned.as_mut() {
+            self.state = State::Stopping;
+            owned.request_stop(Instant::now())?;
+        }
+        Ok(())
+    }
+    pub fn select_output(&mut self, output: DockOutput) -> Result<()> {
+        if self.output != output {
+            replace_json(
+                &self.data_dir,
+                "dock-output.json",
+                &serde_json::to_vec(&output).map_err(error)?,
+                128,
+            )?;
+            self.output = output;
+            self.retry()?;
+        }
+        Ok(())
+    }
+    fn active_layout(&self) -> Option<(u32, SourceLayout)> {
+        let child = self.owned.as_ref()?;
+        if self.state != State::Running || child.reaped || child.stopping.is_some() {
+            return None;
+        }
+        let events = child.events.try_lock().ok()?;
+        if !events.ready || events.failed {
+            return None;
+        }
+        Some((events.source?, events.layout.clone()?))
+    }
+
+    pub fn select_scale(&mut self, expected: &Identity, scale: Scale) -> Result<()> {
+        let (_, layout) = self
+            .active_layout()
+            .filter(|(_, l)| {
+                &l.identity == expected && l.sizes.is_some_and(|s| s.choice(scale).is_some())
+            })
+            .ok_or_else(|| error("Display or available sizes changed. Reopen the menu"))?;
+        self.select_preferences(self.mode, Some((&layout.identity, scale)))
+    }
+
     pub fn select_mode(&mut self, mode: PreferredMode) -> Result<()> {
+        self.select_preferences(mode, None)
+    }
+
+    // A favorite may change both properties. Persist them before requesting
+    // a single driver restart, and roll back the first write if the second fails.
+    fn select_preferences(
+        &mut self,
+        mode: PreferredMode,
+        size: Option<(&Identity, Scale)>,
+    ) -> Result<()> {
+        let mut sizes = self.sizes.clone();
+        if let Some((id, scale)) = size {
+            if scale == Scale::Automatic {
+                sizes.remove(id);
+            } else {
+                sizes.insert(id.clone(), scale);
+            }
+        }
+        let changed = self.sizes != sizes;
+        if !changed && mode == self.mode {
+            return Ok(());
+        }
+        if changed {
+            save_sizes(&self.data_dir, &sizes)?;
+        }
         if self.mode != mode {
-            save_settings(
+            if let Err(problem) = save_settings(
                 &self.data_dir,
                 &Settings {
                     version: 1,
                     dock_serial: self.serial.clone(),
                     preferred_mode: mode,
                 },
-            )?;
-            self.mode = mode;
-            if let Some(owned) = self.owned.as_mut() {
-                owned.request_stop(Instant::now())?;
+            ) {
+                if changed {
+                    save_sizes(&self.data_dir, &self.sizes)?;
+                }
+                return Err(problem);
             }
-            self.retry();
         }
-        Ok(())
+        self.mode = mode;
+        self.sizes = sizes;
+        self.retry()
     }
     pub fn is_quiescent(&self) -> bool {
         self.owned.is_none() && self.discovery.is_none()
@@ -621,11 +777,17 @@ impl Manager {
         &self.log_path
     }
     pub fn snapshot(&self) -> Snapshot {
+        let layout = self.active_layout().map(|(_, layout)| layout);
         Snapshot {
             state: self.state.clone(),
             mode: self.mode,
+            output: self.output,
             enabled: self.enabled,
-            message: self.message.clone(),
+            message: layout
+                .as_ref()
+                .and_then(|l| l.output.clone())
+                .unwrap_or_else(|| self.message.clone()),
+            desktop: layout.and_then(|l| Some((l.identity, l.sizes?))),
             child_id: self
                 .owned
                 .as_ref()
@@ -657,11 +819,14 @@ impl Manager {
             let was_stopping = owned.stopping.is_some();
             match owned.poll(now) {
                 Ok(Some(false)) => {
+                    let problem = owned
+                        .events
+                        .try_lock()
+                        .ok()
+                        .and_then(|e| e.output_issue)
+                        .unwrap_or("Driver exited unsuccessfully. Open Logs for details.");
                     self.owned = None;
-                    self.backoff(
-                        "Driver exited unsuccessfully; another driver may own the dock. See logs",
-                        now,
-                    );
+                    self.backoff(problem, now);
                 }
                 Ok(Some(true)) => {
                     self.owned = None;
@@ -797,24 +962,24 @@ impl Manager {
         Ok(())
     }
     fn spawn(&mut self, registry: u64) -> Result<()> {
-        let (refresh, fps) = match self.mode {
-            PreferredMode::Native4k60 => ("60", "60"),
-            PreferredMode::Smooth1440p120 => ("120", "120"),
+        let preset = match self.mode {
+            PreferredMode::Quality => "quality",
+            PreferredMode::Smooth => "smooth",
         };
         let child = Command::new(&self.cli_path)
+            .env(
+                scaling::SIZES_ENV,
+                serde_json::to_string(&self.sizes).map_err(error)?,
+            )
             .args([
                 "displaylink",
                 "drive",
                 &registry.to_string(),
-                "1",
+                self.output.argument(),
                 "--seconds",
                 "0",
-                "--refresh",
-                refresh,
-                "--fps",
-                fps,
-                "--hidpi-width",
-                "2304",
+                "--preset",
+                preset,
                 "--updates",
                 "damage",
                 "--codec-profile",
@@ -929,16 +1094,20 @@ mod tests {
         assert_eq!(error("é".repeat(900)).0.chars().count(), 512);
     }
     static MANAGER_TEST_LOCK: Mutex<()> = Mutex::new(());
-    fn directory() -> PathBuf {
+    pub(super) fn directory() -> PathBuf {
+        // Parallel tests can observe the same system clock tick on macOS.
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
         let path = std::env::temp_dir().join(format!(
-            "dockcap-manager-test-{}-{}",
+            "dockcap-manager-test-{}-{}-{}",
             std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .unwrap()
                 .as_nanos()
         ));
-        fs::create_dir_all(&path).unwrap();
+        fs::create_dir(&path).unwrap();
         path
     }
     fn await_done(manager: &mut Manager) {
@@ -949,6 +1118,112 @@ mod tests {
             thread::sleep(Duration::from_millis(5));
         }
     }
+    #[test]
+    fn native_output_message_survives_the_final_failed_event() {
+        let input = br#"{"version":1,"event":"native_output"}
+{"version":1,"event":"failed"}
+"#;
+        let events = Arc::new(Mutex::new(Events::default()));
+        event_reader(io::Cursor::new(input), events.clone())
+            .unwrap()
+            .join()
+            .unwrap()
+            .unwrap();
+        let state = events.lock().unwrap();
+        assert!(state.failed);
+        assert!(state.output_issue.unwrap().contains("No duplicate desktop"));
+    }
+
+    #[test]
+    fn ambiguous_output_message_survives_the_final_failed_event() {
+        let input = br#"{"version":1,"event":"output_ambiguous"}
+{"version":1,"event":"failed"}
+"#;
+        let events = Arc::new(Mutex::new(Events::default()));
+        event_reader(io::Cursor::new(input), events.clone())
+            .unwrap()
+            .join()
+            .unwrap()
+            .unwrap();
+        let state = events.lock().unwrap();
+        assert!(state.failed);
+        assert!(state.output_issue.unwrap().contains("Dock Output 0 or 1"));
+    }
+
+    #[test]
+    fn layout_identity_requires_matching_ready_source_and_resets_on_new_ready() {
+        let identity = dockcap::layout::Identity::native("display", None, None, None).unwrap();
+        let mut layout = DriverEvent::new(Lifecycle::Layout, Some(42), None);
+        layout.layout = Some(dockcap::driver_event::SourceLayout {
+            serial: 100,
+            identity,
+            output: None,
+            sizes: None,
+        });
+        let ready = DriverEvent::new(Lifecycle::Ready, Some(42), Some(1));
+        let other = DriverEvent::new(Lifecycle::Ready, Some(43), Some(1));
+        for (lines, expected) in [
+            (vec![&layout], false),
+            (vec![&other, &layout], false),
+            (vec![&ready, &layout], true),
+            (vec![&ready, &layout, &other], false),
+        ] {
+            let mut input = Vec::new();
+            for event in lines {
+                serde_json::to_writer(&mut input, event).unwrap();
+                input.push(b'\n');
+            }
+            let state = Arc::new(Mutex::new(Events::default()));
+            event_reader(io::Cursor::new(input), state.clone())
+                .unwrap()
+                .join()
+                .unwrap()
+                .unwrap();
+            assert_eq!(state.lock().unwrap().layout.is_some(), expected);
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    #[ignore = "reads live non-mirrored displays and writes only temporary favorites"]
+    fn live_favorites_roundtrip_without_reconfiguring_displays() {
+        let _serial = MANAGER_TEST_LOCK.lock().unwrap();
+        let dir = directory();
+        let mut manager = Manager::new(PathBuf::from("unused"), dir.clone()).unwrap();
+        manager.enabled = true;
+        manager.state = State::WaitingForDock;
+        for slot in [Slot::A, Slot::B] {
+            assert!(!manager.has_favorite(slot));
+            manager.save_favorite(slot).unwrap();
+            assert!(manager.has_favorite(slot));
+        }
+        let a = dir.join("favorite-a.json");
+        let previous = fs::read(&a).unwrap();
+        assert_eq!(previous, fs::read(dir.join("favorite-b.json")).unwrap());
+        manager.save_favorite(Slot::A).unwrap();
+        assert_eq!(previous, fs::read(dir.join("favorite-a.json.bak")).unwrap());
+        assert!(manager.is_quiescent());
+        let value: serde_json::Value = serde_json::from_slice(&previous).unwrap();
+        eprintln!(
+            "Favorite roundtrip: {} displays, external millihertz {:?}",
+            value["layout"]["profile"]["entries"]
+                .as_array()
+                .unwrap()
+                .len(),
+            value["layout"]["rates"]
+                .as_object()
+                .unwrap()
+                .values()
+                .map(|v| &v["millihertz"])
+                .collect::<Vec<_>>()
+        );
+        fs::write(&a, b"invalid").unwrap();
+        assert!(manager.save_favorite(Slot::A).is_err());
+        assert_eq!(fs::read(&a).unwrap(), b"invalid");
+        drop(manager);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
     #[test]
     fn log_rotation_bounds_both_files_and_guard_precedes_log_mutation() {
         let _serial = MANAGER_TEST_LOCK.lock().unwrap();
@@ -1008,6 +1283,128 @@ mod tests {
             reaped: false,
             exit_success: false,
         }
+    }
+    #[cfg(unix)]
+    #[test]
+    fn size_change_targets_only_the_ready_panel_and_restarts_once() {
+        let _serial = MANAGER_TEST_LOCK.lock().unwrap();
+        let dir = directory();
+        let mut manager = Manager::new(PathBuf::from("unused"), dir.clone()).unwrap();
+        let panel = Identity::native("panel", None, None, None).unwrap();
+        let other = Identity::native("different", None, None, None).unwrap();
+        let child = owned("read line; exit 0");
+        let sizes = DesktopSizes::new((3840, 2160), Some(2304), Scale::Automatic);
+        let mut layout = DriverEvent::new(Lifecycle::Layout, Some(23), None);
+        layout.layout = Some(SourceLayout {
+            serial: 42,
+            identity: panel.clone(),
+            output: None,
+            sizes: Some(sizes),
+        });
+        let payload = format!(
+            "{}\n{}\n",
+            serde_json::to_string(&DriverEvent::new(Lifecycle::Ready, Some(23), Some(1))).unwrap(),
+            serde_json::to_string(&layout).unwrap()
+        );
+        event_reader(io::Cursor::new(payload), child.events.clone())
+            .unwrap()
+            .join()
+            .unwrap()
+            .unwrap();
+        manager.owned = Some(child);
+        manager.state = State::Running;
+        assert_eq!(manager.snapshot().desktop, Some((panel.clone(), sizes)));
+        assert!(manager.select_scale(&other, Scale::Native).is_err());
+        assert!(manager.select_scale(&panel, Scale::Points900).is_err());
+        manager.select_scale(&panel, Scale::Automatic).unwrap();
+        assert!(!dir.join(SIZE_FILE).exists());
+        assert_eq!(manager.state, State::Running);
+        manager.select_scale(&panel, Scale::Points1692).unwrap();
+        assert_eq!(manager.state, State::Stopping);
+        assert!(manager.snapshot().desktop.is_none());
+        assert!(manager.select_scale(&panel, Scale::Native).is_err());
+        await_done(&mut manager);
+        drop(manager);
+        let mut reopened = Manager::new(PathBuf::from("unused"), dir.clone()).unwrap();
+        assert_eq!(reopened.sizes.get(&panel), Some(&Scale::Points1692));
+        assert!(!reopened.sizes.contains_key(&other));
+        reopened
+            .select_preferences(PreferredMode::Smooth, None)
+            .unwrap();
+        assert_eq!(reopened.sizes.get(&panel), Some(&Scale::Points1692));
+        reopened
+            .select_preferences(PreferredMode::Smooth, Some((&panel, Scale::Automatic)))
+            .unwrap();
+        assert!(load_sizes(&dir).unwrap().is_empty());
+        drop(reopened);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn combined_preset_and_size_write_rolls_back_on_failure() {
+        let _serial = MANAGER_TEST_LOCK.lock().unwrap();
+        let dir = directory();
+        let mut manager = Manager::new(PathBuf::from("unused"), dir.clone()).unwrap();
+        let panel = Identity::native("panel", None, None, None).unwrap();
+        manager
+            .select_preferences(PreferredMode::Quality, Some((&panel, Scale::Native)))
+            .unwrap();
+        fs::create_dir(dir.join("settings.json.new")).unwrap();
+        assert!(manager
+            .select_preferences(PreferredMode::Smooth, Some((&panel, Scale::Points1080)))
+            .is_err());
+        assert_eq!(manager.mode, PreferredMode::Quality);
+        assert_eq!(manager.sizes[&panel], Scale::Native);
+        assert_eq!(load_sizes(&dir).unwrap(), manager.sizes);
+        drop(manager);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn explicit_retry_restarts_even_a_usb_ready_driver_and_waits_for_cleanup() {
+        let _serial = MANAGER_TEST_LOCK.lock().unwrap();
+        let dir = directory();
+        let mut manager = Manager::new(PathBuf::from("/bin/echo"), dir.clone()).unwrap();
+        manager.serial = Some("owned".into());
+        let child = owned("read line; exit 0");
+        child.events.lock().unwrap().ready = true;
+        let old_id = child.child.id();
+        manager.owned = Some(child);
+        manager.start();
+        manager.last_discovery = Some(Instant::now());
+        manager.tick().unwrap();
+        assert_eq!(manager.snapshot().state, State::Running);
+        manager.retry().unwrap();
+        assert!(manager.enabled);
+        assert!(manager.last_discovery.is_none());
+        assert_eq!(manager.snapshot().child_id, Some(old_id));
+        assert_eq!(manager.snapshot().state, State::Stopping);
+        let stopping = manager.owned.as_ref().unwrap().stopping.unwrap();
+        manager.retry().unwrap();
+        assert_eq!(manager.owned.as_ref().unwrap().stopping, Some(stopping));
+
+        // Inject fresh discovery without accessing a real dock.
+        manager.devices = vec![Device {
+            registry: 99,
+            serial: manager.serial.clone(),
+        }];
+        manager.discovery_valid = true;
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while manager
+            .owned
+            .as_ref()
+            .is_some_and(|driver| driver.registry == 12)
+        {
+            manager.last_discovery = Some(Instant::now());
+            manager.tick().unwrap();
+            assert!(Instant::now() < deadline);
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(manager.owned.as_ref().unwrap().registry, 99);
+        manager.shutdown().unwrap();
+        drop(manager);
+        fs::remove_dir_all(dir).unwrap();
     }
     #[cfg(unix)]
     #[test]
@@ -1077,15 +1474,37 @@ mod tests {
         assert!(child.readers.is_empty());
     }
     #[test]
+    fn dock_output_selection_is_durable_and_preserves_legacy_settings() {
+        let _serial = MANAGER_TEST_LOCK.lock().unwrap();
+        let dir = directory();
+        let file = dir.join("settings.json");
+        let original = br#"{"version":1,"dock_serial":"stable","preferred_mode":"Native4k60"}"#;
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(&file, original).unwrap();
+        let mut manager = Manager::new("unused".into(), dir.clone()).unwrap();
+        assert_eq!(manager.mode, PreferredMode::Quality);
+        assert_eq!(manager.snapshot().output, DockOutput::Auto);
+        for output in [DockOutput::Zero, DockOutput::One, DockOutput::Auto] {
+            manager.select_output(output).unwrap();
+            assert_eq!(DockOutput::load(&dir).unwrap(), output);
+            assert!(!manager.enabled);
+        }
+        assert_eq!(fs::read(file).unwrap(), original);
+        drop(manager);
+        fs::write(dir.join("dock-output.json"), b"malformed").unwrap();
+        assert!(Manager::new("unused".into(), dir.clone()).is_err());
+        fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
     fn settings_persist_mode_and_serial_and_fail_closed_with_original_bytes() {
         let _serial = MANAGER_TEST_LOCK.lock().unwrap();
         let dir = directory();
         let mut manager = Manager::new(PathBuf::from("unused"), dir.clone()).unwrap();
-        manager.select_mode(PreferredMode::Smooth1440p120).unwrap();
+        manager.select_mode(PreferredMode::Smooth).unwrap();
         let original = fs::read(dir.join("settings.json")).unwrap();
         fs::create_dir(dir.join("settings.json.new")).unwrap();
-        assert!(manager.select_mode(PreferredMode::Native4k60).is_err());
-        assert_eq!(manager.mode, PreferredMode::Smooth1440p120);
+        assert!(manager.select_mode(PreferredMode::Quality).is_err());
+        assert_eq!(manager.mode, PreferredMode::Smooth);
         assert_eq!(fs::read(dir.join("settings.json")).unwrap(), original);
         fs::remove_dir(dir.join("settings.json.new")).unwrap();
         save_settings(
@@ -1100,7 +1519,7 @@ mod tests {
         assert_eq!(fs::read(dir.join("settings.json.bak")).unwrap(), original);
         drop(manager);
         let manager = Manager::new(PathBuf::from("unused"), dir.clone()).unwrap();
-        assert_eq!(manager.mode, PreferredMode::Smooth1440p120);
+        assert_eq!(manager.mode, PreferredMode::Smooth);
         assert_eq!(manager.serial.as_deref(), Some("stable"));
         drop(manager);
         fs::write(dir.join("settings.json"), b"malformed").unwrap();

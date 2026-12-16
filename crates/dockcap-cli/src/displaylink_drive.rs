@@ -7,7 +7,8 @@ use dockcap::{
         self,
         codec::RidgeProfile,
         edid::Edid,
-        mode::Timing,
+        preset::{Plan, Preset},
+        scaling::{self, DesktopMode, DesktopSizes},
         session::Monitor,
         sink::{CaptureSink, SinkHandle, State},
     },
@@ -20,12 +21,16 @@ use std::{
     time::{Duration, Instant},
 };
 
-const USAGE: &str = r#"usage: dockcap displaylink drive REGISTRY_ID CONNECTOR [--seconds N] [--fps N] [--refresh HZ] [--mode-offset OFFSET] [--budget-mib N] [--hidpi-width LOGICAL_WIDTH] [--updates damage|full] [--codec-profile balanced|chroma-detail] [--events jsonl]
+const USAGE: &str = r#"usage: dockcap displaylink drive REGISTRY_ID CONNECTOR [--preset quality|smooth] [--seconds N] [--fps N] [--refresh HZ] [--mode-offset OFFSET] [--budget-mib N] [--hidpi-width LOGICAL_WIDTH] [--updates damage|full] [--codec-profile balanced|chroma-detail] [--events jsonl]
 
 Create an independent virtual desktop and stream captured pixels to the dock.
 Stop DisplayLink Manager before starting; RustDisplay never quits it automatically.
 
+CONNECTOR is 0, 1 or auto. Auto requires exactly one validated monitor.
+
 Options:
+  --preset quality|smooth Select advertised timing, capture cap and scaling.
+                          Use without --refresh, --mode-offset, --fps or --hidpi-width.
   --seconds N             Run for N seconds; 0 waits for Enter (default: 30).
   --fps N                 Capture cap (default: 30). Matching output refresh
                           follows the virtual source's native cadence.
@@ -52,10 +57,11 @@ enum UpdatePolicy {
 
 #[derive(Debug, PartialEq, Eq)]
 struct Args {
+    preset: Option<Preset>,
     profile: RidgeProfile,
     events_json: bool,
     registry: u64,
-    connector: u8,
+    connector: Option<u8>,
     seconds: u64,
     fps: u32,
     mode_offset: Option<usize>,
@@ -70,11 +76,17 @@ impl Args {
             return Err(USAGE.into());
         }
         let registry = args[0].parse().map_err(|_| "invalid USB registry ID")?;
-        let connector = args[1].parse().map_err(|_| "invalid connector index")?;
-        if registry == 0 || connector > 1 {
-            return Err("registry must be nonzero; connector must be0 or1".into());
+        let connector = match args[1].as_str() {
+            "auto" => None,
+            "0" => Some(0),
+            "1" => Some(1),
+            _ => return Err("connector must be 0, 1 or auto".into()),
+        };
+        if registry == 0 {
+            return Err("registry must be nonzero".into());
         }
         let mut parsed = Self {
+            preset: None,
             profile: RidgeProfile::Balanced,
             events_json: false,
             registry,
@@ -94,6 +106,13 @@ impl Args {
                 return Err(format!("duplicate option {}", pair[0]));
             }
             match pair[0].as_str() {
+                "--preset" => {
+                    parsed.preset = Some(match pair[1].as_str() {
+                        "quality" => Preset::Quality,
+                        "smooth" => Preset::Smooth,
+                        _ => return Err("preset must be quality or smooth".into()),
+                    })
+                }
                 "--events" => {
                     if pair[1] != "jsonl" {
                         return Err("events must be jsonl".into());
@@ -150,6 +169,15 @@ impl Args {
         if !flags.remainder().is_empty() {
             return Err("option requires a value".into());
         }
+        if parsed.preset.is_some()
+            && ["--refresh", "--fps", "--hidpi-width", "--mode-offset"]
+                .iter()
+                .any(|key| seen.contains(key))
+        {
+            return Err(
+                "a preset cannot be combined with explicit timing, capture rate or scaling".into(),
+            );
+        }
         if parsed.fps == 0 || parsed.fps > i32::MAX as u32 {
             return Err("frame rate must fit a positive capture time-scale".into());
         }
@@ -164,60 +192,27 @@ impl Args {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct DesktopMode {
-    pixels: (u16, u16),
-    logical: (u16, u16),
-    hi_dpi: bool,
-}
-impl DesktopMode {
-    fn for_output(output: (u16, u16), logical_width: Option<u16>) -> Result<Self, String> {
-        if output.0 == 0 || output.1 == 0 {
-            return Err("invalid output dimensions".into());
-        }
-        let Some(width) = logical_width else {
-            return Ok(Self {
-                pixels: output,
-                logical: output,
-                hi_dpi: false,
-            });
-        };
-        if width == 0 {
-            return Err("invalid source/output dimensions".into());
-        }
-        let height_product = u32::from(width) * u32::from(output.1);
-        if height_product % u32::from(output.0) != 0 {
-            return Err(
-                "HiDPI width does not preserve the output aspect ratio in whole points".into(),
-            );
-        }
-        let height = u16::try_from(height_product / u32::from(output.0))
-            .map_err(|_| "HiDPI logical height exceeds16bits")?;
-        let pixels = (
-            width
-                .checked_mul(2)
-                .ok_or("HiDPI pixel width exceeds16bits")?,
-            height
-                .checked_mul(2)
-                .ok_or("HiDPI pixel height exceeds16bits")?,
-        );
-        if height == 0 || u64::from(pixels.0) * u64::from(pixels.1) * 4 > 128 * 1024 * 1024 {
-            return Err("HiDPI backing exceeds the128MiB source-frame budget".into());
-        }
-        Ok(Self {
-            pixels,
-            logical: (width, height),
-            hi_dpi: true,
-        })
+fn select_monitor(monitors: &[Monitor], connector: Option<u8>) -> Result<&Monitor, &'static str> {
+    match (connector, monitors) {
+        (Some(index), _) => monitors
+            .iter()
+            .find(|m| m.connector == index)
+            .ok_or("selected connector has no owned, validated physical EDID"),
+        (None, [monitor]) => Ok(monitor),
+        (None, []) => Err("no validated monitor on either dock output"),
+        (None, _) => Err("multiple dock monitors detected, select connector 0 or 1 explicitly"),
     }
 }
 
-fn choose_mode(monitors: &[Monitor], args: &Args) -> Result<Timing, String> {
-    let monitor = monitors
-        .iter()
-        .find(|m| m.connector == args.connector)
-        .ok_or("selected connector has no owned, validated physical EDID")?;
+fn choose_mode<'a>(monitors: &'a [Monitor], args: &Args) -> Result<(Plan, Edid<'a>, u8), String> {
+    let monitor = select_monitor(monitors, args.connector)?;
     let edid = Edid::parse(&monitor.edid).map_err(|e| e.to_string())?;
+    if let Some(preset) = args.preset {
+        let plan = preset
+            .plan(&edid, monitor.connector)
+            .ok_or("monitor has no supported advertised desktop timing")?;
+        return Ok((plan, edid, monitor.connector));
+    }
     let inventory = edid.detailed_timings();
     let mut choices: Vec<_> = inventory
         .iter()
@@ -235,7 +230,7 @@ fn choose_mode(monitors: &[Monitor], args: &Args) -> Result<Timing, String> {
         })
         .filter(|(_, timing)| {
             timing
-                .ridge_set_mode_body(args.connector, 0, &[0; 6])
+                .ridge_set_mode_body(monitor.connector, 0, &[0; 6])
                 .is_ok()
         })
         .collect();
@@ -254,7 +249,15 @@ fn choose_mode(monitors: &[Monitor], args: &Args) -> Result<Timing, String> {
     if args.fps > u32::from(timing.rounded_refresh_hz()) {
         return Err("requested capture rate exceeds selected monitor refresh".into());
     }
-    Ok(timing)
+    Ok((
+        Plan {
+            timing,
+            fps: args.fps,
+            hidpi_width: args.hidpi_width,
+        },
+        edid,
+        monitor.connector,
+    ))
 }
 
 /// Structured lifecycle has one format owner. A failed writer causes the normal
@@ -268,9 +271,13 @@ fn emit_event(
     if !enabled {
         return Ok(());
     }
+    write_event(&DriverEvent::new(event, source, completed))
+}
+
+fn write_event(event: &DriverEvent) -> io::Result<()> {
     use io::Write;
     let mut output = io::stdout().lock();
-    serde_json::to_writer(&mut output, &DriverEvent::new(event, source, completed))?;
+    serde_json::to_writer(&mut output, event)?;
     output.write_all(b"\n")?;
     output.flush()
 }
@@ -304,16 +311,17 @@ pub fn run(args: &[String]) -> i32 {
     }
 }
 
-fn connect(
-    args: &Args,
-) -> Result<
-    (
-        displaylink::session::ControlSession,
-        Timing,
-        Option<dockcap::layout::Identity>,
-    ),
-    Box<dyn std::error::Error>,
-> {
+struct Connection {
+    connector: u8,
+    control: displaylink::session::ControlSession,
+    plan: Plan,
+    layout_identity: Option<dockcap::layout::Identity>,
+    previous: Vec<dockcap::layout::Identity>,
+    display_name: String,
+    edid: Vec<u8>,
+}
+
+fn connect(args: &Args) -> Result<Connection, Box<dyn std::error::Error>> {
     let device = displaylink::usb::devices()?
         .into_iter()
         .find(|device| device.registry_entry_id() == args.registry)
@@ -332,22 +340,49 @@ fn connect(
     let authentication =
         displaylink::session::authenticate(&mut link, |event| eprintln!("{event}"))?;
     let mut control = authentication.engage(link, |event| eprintln!("{event}"))?;
-    let monitors =
-        control.initialize_selected_monitors(&[args.connector], |event| eprintln!("{event}"))?;
-    let timing = choose_mode(&monitors, args)?;
-    let layout_identity = monitors
-        .iter()
-        .find(|m| m.connector == args.connector)
-        .and_then(|m| {
-            match dockcap::layout::native::dock_identity(args.registry, args.connector, &m.edid) {
-                Ok(identity) => Some(identity),
-                Err(error) => {
-                    eprintln!("layout persistence unavailable: {error}");
-                    None
-                }
-            }
-        });
-    Ok((control, timing, layout_identity))
+    let monitors = match args.connector {
+        Some(index) => {
+            control.initialize_selected_monitors(&[index], |event| eprintln!("{event}"))?
+        }
+        None => control.initialize_monitors(|event| eprintln!("{event}"))?,
+    };
+    let (plan, edid, connector) = match choose_mode(&monitors, args) {
+        Ok(choice) => choice,
+        Err(error) => {
+            let issue = match (args.connector, monitors.len()) {
+                (None, 2..) => Lifecycle::OutputAmbiguous,
+                (_, 0) => Lifecycle::OutputMissing,
+                _ => Lifecycle::NoTiming,
+            };
+            emit_event(args.events_json, issue, None, None)?;
+            return Err(error.into());
+        }
+    };
+    let display_name = match edid.product_name() {
+        Some(name) => format!("{name} (RustDisplay)"),
+        None => format!("RustDisplay {}", connector + 1),
+    };
+    eprintln!("connector {}: display name {display_name}", connector);
+    let (layout_identity, previous) = match dockcap::layout::native::dock_identities(
+        args.registry,
+        connector,
+        edid.supplied_bytes(),
+    ) {
+        Ok((identity, previous)) => (Some(identity), previous),
+        Err(error) => {
+            eprintln!("layout persistence unavailable: {error}");
+            (None, Vec::new())
+        }
+    };
+    Ok(Connection {
+        connector,
+        control,
+        plan,
+        layout_identity,
+        previous,
+        display_name,
+        edid: edid.supplied_bytes().to_vec(),
+    })
 }
 
 /// Direct known-colour diagnostic: bypass desktop creation and capture so a
@@ -373,7 +408,12 @@ pub fn run_pattern(values: &[String], pattern: Pattern) -> i32 {
         return 2;
     }
     let result = (|| -> Result<(), Box<dyn std::error::Error>> {
-        let (mut control, timing, _) = connect(&args)?;
+        let Connection {
+            connector,
+            mut control,
+            plan: Plan { timing, .. },
+            ..
+        } = connect(&args)?;
         let (width, height) = timing.dimensions();
         let colours = [
             ("red", [0, 0, 255, 255]),
@@ -383,7 +423,7 @@ pub fn run_pattern(values: &[String], pattern: Pattern) -> i32 {
         ];
         let first = displaylink::video::BgraSurface::solid(width, height, colours[0].1)?;
         control.set_codec_profile(args.profile)?;
-        control.start_video(args.connector, timing, &first, args.max_output_bytes)?;
+        control.start_video(connector, timing, &first, args.max_output_bytes)?;
         let gradient: Vec<u8> = if detailed {
             (0..usize::from(height))
                 .flat_map(|y| {
@@ -439,7 +479,7 @@ pub fn run_pattern(values: &[String], pattern: Pattern) -> i32 {
                         name,
                         started.elapsed().as_secs_f64(),
                         timing.rounded_refresh_hz(),
-                        args.connector
+                        connector
                     );
                     previous = Some(index);
                 }
@@ -454,7 +494,7 @@ pub fn run_pattern(values: &[String], pattern: Pattern) -> i32 {
                 } else {
                     displaylink::video::BgraSurface::solid(width, height, colours[index].1)?
                 };
-                control.present_frame(args.connector, &frame, args.max_output_bytes)?;
+                control.present_frame(connector, &frame, args.max_output_bytes)?;
                 completed += 1;
                 if last_report.elapsed() >= Duration::from_secs(1) {
                     eprintln!("pattern active t={:.1}s completed_updates={completed} control_counters={:?}", started.elapsed().as_secs_f64(), control.counters());
@@ -464,7 +504,7 @@ pub fn run_pattern(values: &[String], pattern: Pattern) -> i32 {
             }
             Ok(())
         })();
-        let stopped = control.stop_video(args.connector, args.max_output_bytes);
+        let stopped = control.stop_video(connector, args.max_output_bytes);
         let remaining = control.retry_video_cleanup();
         output?;
         stopped?;
@@ -491,7 +531,37 @@ fn setup_and_run(args: Args) -> Result<(), Box<dyn std::error::Error>> {
     if !capture::has_screen_recording_access() {
         return Err("Screen Recording access is not granted; authorize this executable before starting the dock driver".into());
     }
-    let (mut control, timing, layout_identity) = connect(&args)?;
+    let Connection {
+        connector,
+        mut control,
+        plan: Plan {
+            timing,
+            fps,
+            hidpi_width,
+        },
+        layout_identity,
+        previous,
+        display_name,
+        edid,
+    } = connect(&args)?;
+    // Two paths to one monitor are not two working connections. Before any
+    // virtual display exists, refuse to add a duplicate desktop for a panel
+    // macOS already drives over a native DisplayPort transport.
+    let native = dockcap::registry::native_display_edids();
+    if native
+        .iter()
+        .any(|sink| dockcap::layout::Identity::same_panel(&edid, sink))
+    {
+        emit_event(args.events_json, Lifecycle::NativeOutput, None, None)?;
+        return Err(format!(
+            "connector {connector}: {display_name} is already driven natively by macOS over DisplayPort; not creating a duplicate desktop"
+        )
+        .into());
+    }
+    eprintln!(
+        "connector {connector}: {} native DisplayPort sink(s) with an EDID, none is this monitor",
+        native.len()
+    );
     let damage_updates = args.updates.unwrap_or(UpdatePolicy::Full) == UpdatePolicy::Damage;
     control.set_damage_updates(damage_updates)?;
     control.set_codec_profile(args.profile)?;
@@ -509,14 +579,35 @@ fn setup_and_run(args: Args) -> Result<(), Box<dyn std::error::Error>> {
         }
     );
     let (width, height) = timing.dimensions();
-    let desktop = DesktopMode::for_output((width, height), args.hidpi_width)?;
-    let serial = (args.registry as u32)
-        .wrapping_mul(0x9e3779b9)
-        .wrapping_add(u32::from(args.connector) + 1)
-        .wrapping_mul(0x85ebca6b)
-        .wrapping_add((u32::from(desktop.pixels.0) << 16) | u32::from(desktop.pixels.1))
-        .wrapping_add(if desktop.hi_dpi { 0x40000000 } else { 0 })
-        .max(1);
+    // Only a supervising menu opts into the extended layout event. Standalone
+    // commands and older supervisors keep the original preset behavior.
+    let sizes = match (
+        args.events_json && args.preset.is_some(),
+        &layout_identity,
+        std::env::var_os(scaling::SIZES_ENV),
+    ) {
+        (true, Some(id), Some(json)) => {
+            let prefs = scaling::parse_preferences(json.as_encoded_bytes())?;
+            Some(DesktopSizes::new(
+                (width, height),
+                hidpi_width,
+                prefs.get(id).copied().unwrap_or_default(),
+            ))
+        }
+        _ => None,
+    };
+    let desktop = match sizes {
+        Some(sizes) => sizes.active().ok_or("Invalid preset desktop size")?,
+        None => DesktopMode::for_output((width, height), hidpi_width)?,
+    };
+    let serial = match &layout_identity {
+        Some(identity) => identity.virtual_serial(),
+        // Unidentified docks cannot safely retain layouts across reconnects.
+        None => (args.registry as u32)
+            .wrapping_mul(0x9e3779b9)
+            .wrapping_add(u32::from(connector) + 1)
+            .max(1),
+    };
     let existing = display::list_displays()?;
     if existing.iter().any(|d| d.serial == Some(serial)) {
         return Err("virtual-display serial already exists; refusing identity reuse".into());
@@ -529,7 +620,7 @@ fn setup_and_run(args: Args) -> Result<(), Box<dyn std::error::Error>> {
         hi_dpi: desktop.hi_dpi,
         refresh_hz: numerator as f64 / denominator as f64,
         serial,
-        name: format!("RustDisplay {}", args.connector + 1),
+        name: display_name.clone(),
     })?;
     let id = virtual_display.display_id();
     if existing.iter().any(|d| d.id == id) {
@@ -542,8 +633,10 @@ fn setup_and_run(args: Args) -> Result<(), Box<dyn std::error::Error>> {
         .as_ref()
         .and_then(|identity| {
             let path = dockcap::layout::native::default_path().ok()?;
-            dockcap::layout::native::saved_for_geometry(&path, identity, &existing, desktop.logical)
-                .ok()
+            Some(std::iter::once(identity).chain(&previous).any(|key| {
+                dockcap::layout::native::saved_for_geometry(&path, key, &existing, desktop.logical)
+                    .unwrap_or(false)
+            }))
         })
         .unwrap_or(false);
     if !known_layout {
@@ -588,7 +681,7 @@ fn setup_and_run(args: Args) -> Result<(), Box<dyn std::error::Error>> {
         events.pump(Duration::from_millis(20));
     }
     configure_native_source(id, serial, &desktop, &events)?;
-    let mut layout_tracker = layout_identity.and_then(|identity| {
+    let mut layout_tracker = layout_identity.clone().and_then(|identity| {
         let result = (|| {
             let path = dockcap::layout::native::default_path()?;
             let mut tracker = dockcap::layout::native::Tracker::open(
@@ -599,7 +692,7 @@ fn setup_and_run(args: Args) -> Result<(), Box<dyn std::error::Error>> {
                     identity,
                 },
             )?;
-            if tracker.restore()? {
+            if tracker.restore_with_legacy(&previous)? {
                 eprintln!("Restored saved monitor positions for the exact matched topology");
             }
             tracker.arm()?;
@@ -613,23 +706,22 @@ fn setup_and_run(args: Args) -> Result<(), Box<dyn std::error::Error>> {
             }
         }
     });
-    let (sink, handle) =
-        CaptureSink::new(control, id, args.connector, timing, args.max_output_bytes)?;
+    let (sink, handle) = CaptureSink::new(control, id, connector, timing, args.max_output_bytes)?;
     let config = CaptureConfig {
         // This virtual source is programmed at the selected timing. Avoid a
         // second independent capture throttle when both rates match; retain an
         // explicit throttle for callers intentionally requesting fewer frames.
-        frame_rate: if args.fps == u32::from(timing.rounded_refresh_hz()) {
+        frame_rate: if fps == u32::from(timing.rounded_refresh_hz()) {
             capture::FrameRate::DisplayRefresh
         } else {
-            capture::FrameRate::Capped(args.fps)
+            capture::FrameRate::Capped(fps)
         },
         size: Some((usize::from(width), usize::from(height))),
         ..Default::default()
     };
     eprintln!(
         "capture cadence={:?} queue_depth={} requested_fps={}",
-        config.frame_rate, config.queue_depth, args.fps
+        config.frame_rate, config.queue_depth, fps
     );
     let (sender, stream_events) = capture::event_channel();
     let session = match CaptureSession::start_owned(id, &config, Box::new(sink), sender) {
@@ -647,7 +739,7 @@ fn setup_and_run(args: Args) -> Result<(), Box<dyn std::error::Error>> {
                 .into());
         }
     };
-    eprintln!("virtual_source={id} connector={} {}x{}; press Enter to stop. USB submission is not physical scanout verification.",args.connector,width,height);
+    eprintln!("virtual_source={id} connector={} {}x{}; press Enter to stop. USB submission is not physical scanout verification.",connector,width,height);
     let stop_rx = stop_signal(args.events_json);
     let started = Instant::now();
     let mut last_report_at = Instant::now();
@@ -705,6 +797,24 @@ fn setup_and_run(args: Args) -> Result<(), Box<dyn std::error::Error>> {
             ) {
                 run_error = Some(format!("driver event output failed: {error}"));
                 break;
+            }
+            if args.events_json {
+                if let Some(identity) = layout_identity.as_ref() {
+                    let mut event = DriverEvent::new(Lifecycle::Layout, Some(id), None);
+                    event.layout = Some(dockcap::driver_event::SourceLayout {
+                        serial,
+                        identity: identity.clone(),
+                        sizes,
+                        output: Some(format!(
+                            "{display_name} · Output {connector} · {width}×{height} · {} Hz",
+                            timing.rounded_refresh_hz()
+                        )),
+                    });
+                    if let Err(error) = write_event(&event) {
+                        run_error = Some(format!("driver layout event failed: {error}"));
+                        break;
+                    }
+                }
             }
             first_frame_reported = true;
         }
@@ -988,6 +1098,45 @@ mod tests {
         values.iter().map(|v| v.to_string()).collect()
     }
     #[test]
+    fn presets_never_override_explicit_requests() {
+        for option in ["--fps", "--mode-offset", "--refresh", "--hidpi-width"] {
+            for values in [
+                ["1", "auto", option, "60", "--preset", "quality"],
+                ["1", "auto", "--preset", "smooth", option, "60"],
+            ] {
+                assert!(Args::parse(&args(&values)).is_err());
+            }
+        }
+        assert!(Args::parse(&args(&["1", "0", "--preset", "invalid"])).is_err());
+    }
+
+    #[test]
+    fn automatic_selection_follows_one_monitor_and_refuses_ambiguity() {
+        let auto = Args::parse(&args(&["1", "auto"])).unwrap().connector;
+        assert_eq!(auto, None);
+        let monitors = [0, 1].map(|connector| Monitor {
+            connector,
+            edid: Vec::new(),
+        });
+        assert!(select_monitor(&[], auto).is_err());
+        assert!(select_monitor(&monitors, auto).is_err());
+        for m in &monitors {
+            assert_eq!(
+                select_monitor(std::slice::from_ref(m), auto)
+                    .unwrap()
+                    .connector,
+                m.connector
+            );
+            assert_eq!(
+                select_monitor(&monitors, Some(m.connector))
+                    .unwrap()
+                    .connector,
+                m.connector
+            );
+        }
+    }
+
+    #[test]
     fn mode_choice_respects_connector_offset_and_missing_timing_facts() {
         let mut edid = vec![0; 128];
         edid[..8].copy_from_slice(&[0, 255, 255, 255, 255, 255, 255, 0]);
@@ -1001,15 +1150,22 @@ mod tests {
         let monitors = [Monitor { connector: 1, edid }];
         let mut selected = Args::parse(&args(&["1", "1", "--mode-offset", "54"])).unwrap();
         assert_eq!(
-            choose_mode(&monitors, &selected).unwrap().dimensions(),
+            choose_mode(&monitors, &selected)
+                .unwrap()
+                .0
+                .timing
+                .dimensions(),
             (1920, 1080)
         );
+        let quality = Args::parse(&args(&["1", "auto", "--preset", "quality"])).unwrap();
+        let (plan, _, port) = choose_mode(&monitors, &quality).unwrap();
+        assert_eq!((port, plan.fps, plan.hidpi_width), (1, 60, None));
         selected.mode_offset = Some(72);
         assert!(choose_mode(&monitors, &selected).is_err());
         selected.mode_offset = Some(54);
-        selected.connector = 0;
+        selected.connector = Some(0);
         assert!(choose_mode(&monitors, &selected).is_err());
-        selected.connector = 1;
+        selected.connector = Some(1);
         selected.fps = 120;
         assert!(choose_mode(&monitors, &selected).is_err());
         let empty = [Monitor {
@@ -1039,6 +1195,8 @@ mod tests {
         assert_eq!(
             choose_mode(&monitors, &selected)
                 .unwrap()
+                .0
+                .timing
                 .rounded_refresh_hz(),
             120
         );
@@ -1086,7 +1244,7 @@ mod tests {
                 parsed.fps,
                 parsed.mode_offset
             ),
-            (4298325638, 1, 0, 24, Some(54))
+            (4298325638, Some(1), 0, 24, Some(54))
         );
         for invalid in [
             vec!["0", "0"],

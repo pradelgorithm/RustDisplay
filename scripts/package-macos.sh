@@ -24,6 +24,10 @@ VERSION="$(awk -F'"' '/^version *=/{print $2; exit}' crates/dockcap-menubar/Carg
 export MACOSX_DEPLOYMENT_TARGET="$MIN_OS"
 # Keep extended attributes out of the archives as AppleDouble ("._*") files.
 export COPYFILE_DISABLE=1
+# Keep developer home paths out of panic locations in distributed binaries.
+if [ -z "${RUSTFLAGS:-}" ] && [ -z "${CARGO_ENCODED_RUSTFLAGS:-}" ]; then
+  export CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$HOME=/build"
+fi
 
 DIST="dist"
 APP="$DIST/$APP_NAME.app"
@@ -54,9 +58,14 @@ place() { # place <bin-name> <dest>
   if [ "${#inputs[@]}" -gt 1 ]; then lipo -create "${inputs[@]}" -output "$dest"; else cp "${inputs[0]}" "$dest"; fi
   chmod 755 "$dest"
 }
-place dockcap-menubar "$APP/Contents/MacOS/dockcap-menubar"
-place dockcap-gui "$APP/Contents/MacOS/dockcap-gui"
-place dockcap "$APP/Contents/MacOS/dockcap"
+place dockcap-menubar "$APP/Contents/MacOS/RustDisplay"
+place dockcap-gui "$APP/Contents/MacOS/RustDisplay-GUI"
+place dockcap "$APP/Contents/MacOS/RustDisplay-USB"
+
+# Keep existing scripts that address the Cargo binary names working.
+ln -s RustDisplay "$APP/Contents/MacOS/dockcap-menubar"
+ln -s RustDisplay-USB "$APP/Contents/MacOS/dockcap"
+ln -s RustDisplay-GUI "$APP/Contents/MacOS/dockcap-gui"
 
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -66,7 +75,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleName</key><string>$APP_NAME</string>
   <key>CFBundleDisplayName</key><string>$APP_NAME</string>
   <key>CFBundleIdentifier</key><string>$BUNDLE_ID</string>
-  <key>CFBundleExecutable</key><string>dockcap-menubar</string>
+  <key>CFBundleExecutable</key><string>RustDisplay</string>
   <key>CFBundleIconFile</key><string>RustDisplay.icns</string>
   <key>LSUIElement</key><true/>
   <key>CFBundlePackageType</key><string>APPL</string>
@@ -82,9 +91,9 @@ PLIST
 # --- sign: innermost first; hardened runtime and a timestamp only for a real identity --------
 sign_args=(--force --sign "$SIGN_IDENTITY")
 if [ "$SIGN_IDENTITY" != "-" ]; then sign_args+=(--options runtime --timestamp); fi
-codesign "${sign_args[@]}" "$APP/Contents/MacOS/dockcap"
-codesign "${sign_args[@]}" "$APP/Contents/MacOS/dockcap-gui"
-codesign "${sign_args[@]}" "$APP/Contents/MacOS/dockcap-menubar"
+codesign "${sign_args[@]}" "$APP/Contents/MacOS/RustDisplay-USB"
+codesign "${sign_args[@]}" "$APP/Contents/MacOS/RustDisplay-GUI"
+codesign "${sign_args[@]}" "$APP/Contents/MacOS/RustDisplay"
 codesign "${sign_args[@]}" "$APP"
 # macOS can stamp com.apple.provenance on every file a tracked process writes, and on some
 # systems it cannot be removed. Clear what can be cleared; what remains is harmless: the

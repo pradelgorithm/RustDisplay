@@ -128,7 +128,7 @@ impl<S: VideoOutput> Pipeline<S> {
                 "capture dimensions differ from selected monitor timing".into(),
             ));
         }
-        let surface = BgraSurface::new(width, height, meta.bytes_per_row, pixels)
+        let surface = BgraSurface::from_capture(meta, pixels)
             .map_err(|e| SinkError::Rejected(e.to_string()))?;
         let result = if self.state == State::Waiting {
             self.output

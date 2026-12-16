@@ -48,7 +48,7 @@ pub enum Error {
 /// Each connector retains at most one asynchronous frame; all completion
 /// buffers remain owned by its endpoint until explicitly reaped.
 pub struct ControlLink {
-    video: [Option<Endpoint<Bulk, Out>>; 2],
+    video: [Option<videobulk::VideoEndpoint>; 2],
     video_poisoned: bool,
     video_frames: [Option<videobulk::PendingFrame>; 2],
     output: Endpoint<Bulk, Out>,
@@ -150,17 +150,16 @@ impl ControlLink {
             .is_some_and(Option::is_some)
     }
 
-    fn video_endpoint(&mut self, connector: u8) -> Result<&mut Endpoint<Bulk, Out>, Error> {
+    fn video_endpoint(&mut self, connector: u8) -> Result<&mut videobulk::VideoEndpoint, Error> {
         let slot = self
             .video
             .get_mut(usize::from(connector))
             .ok_or(Error::Applicability("invalid video connector"))?;
         if slot.is_none() {
-            *slot = Some(self._interface.endpoint::<Bulk, Out>(if connector == 0 {
-                0x08
-            } else {
-                0x0b
-            })?);
+            *slot = Some(videobulk::VideoEndpoint::new(
+                self._interface
+                    .endpoint::<Bulk, Out>(if connector == 0 { 0x08 } else { 0x0b })?,
+            ));
         }
         Ok(slot.as_mut().unwrap())
     }

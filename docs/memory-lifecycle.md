@@ -23,6 +23,21 @@ questions. Do not periodically force cache clearing or shrink buffers per frame.
 - Encoded strip/pixel caches have an admission budget (live64MiB), including
   slot/debt metadata and worst-case encoded payloads. Geometry changes reset
   the owning cache. No capture-buffer borrow survives synchronous worker work.
+  Uniform 64×16 tiles keep a single BGRA value, including alpha. A varying
+  tile uses 4096 source bytes. The cache charges encoded buffer capacity,
+  including spare bytes. The admission check still reserves worst-case space
+  for every tile so motion cannot exhaust a previously admitted shadow.
+  Strips up to 62 bytes live inside the slot. The larger slot is included
+  in admission even when the strip needs a separate heap buffer.
+- Per geometry the damage encoder owns two byte ledgers, one change flag
+  per tile and one selection flag per 4×4 region. At 3840×2160 these cost
+  3 × 8100 + 510 = 24,810 bytes inside the cache budget. Only a matching
+  acknowledgment swaps the staged ledger into the committed position.
+  Overlapping refreshes write only the change flags and computational cache.
+  A stale revision cannot use a later refresh's flags. Geometry changes
+  discard the scratch arrays and require a new keyframe. A capture hint
+  borrows the existing change mask before exact comparison overwrites it.
+  The encoder retains no metadata array or reference to the capture frame.
 - A lazy owned Rayon pool retains at most eight workers with 2MiB requested
   stacks each plus native/runtime overhead, separate from the codec cache cap.
   Reconfiguration and drop retire the pool and join every admitted worker.
@@ -31,10 +46,20 @@ questions. Do not periodically force cache clearing or shrink buffers per frame.
   separate from the codec cache cap. Only an acknowledged immutable token can
   return it; the next builder owns it exclusively. Geometry changes discard it,
   and a smaller output budget rejects inherited capacity above that limit.
-- At most one async USB frame per connector is submitted, capped at 2MiB across
-  32 transfers. The synchronous queue caps in-flight buffers at512KiB. These
-  exclude the separately owned encoded frame and codec cache. Completion
-  ledgers must match the endpoint, and failed ledgers can never be acknowledged.
+  After eight successive acknowledged or idle observations below one quarter
+  utilization, scratch buffers larger than 1 MiB are retired. No timer wakes
+  an idle driver to do this. A full frame that cannot fit even its minimum
+  headers and coefficient fields fails before ordinary frame preparation.
+  This bound never applies to partial updates.
+- The async video path admits one frame per connector, with up to 32
+  outstanding 64 KiB chunks. Synchronous work has eight outstanding chunks
+  at most. A connector lazily recycles buffers returned by its own endpoint.
+  Free and submitted payload capacities together stay within 2 MiB, separate
+  from the immutable encoded frame and codec cache. A quiet connection can
+  retain that burst capacity. Eight consecutive successful frames of eight
+  chunks or fewer trim the free pool to 512 KiB. Reuse still copies bytes
+  from the frame. FIFO byte counts determine the expected final tail and
+  outstanding count. A short or failed completion cannot acknowledge a frame.
 - Native endpoint cancellation retains buffers and interface context until
   completion callbacks release them. A callback that never arrives may retain
   resources until process teardown; source review cannot promise otherwise.

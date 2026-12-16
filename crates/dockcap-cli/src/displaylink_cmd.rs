@@ -108,8 +108,32 @@ pub fn run(args: &[String]) -> i32 {
             }
             "edid" => {
                 let edid = dockcap::displaylink::edid::Edid::parse(&bytes)?;
-                println!("EDID advertised_bytes={} supplied_bytes={} bridge_placeholder={}; offline detailed timing coverage: base/CTA DTD only",
+                println!("EDID advertised_bytes={} supplied_bytes={} bridge_placeholder={}; offline detailed timing coverage: base, CTA and DisplayID 1.2 type I",
                     edid.bytes().len(),edid.supplied_bytes().len(),edid.is_bridge_placeholder());
+                use dockcap::displaylink::preset::Preset;
+                for (label, preset) in [("quality", Preset::Quality), ("smooth", Preset::Smooth)] {
+                    if let Some(plan) = preset.plan(&edid, 0) {
+                        let (w, h) = plan.timing.dimensions();
+                        let lw = plan.hidpi_width.unwrap_or(w);
+                        let lh = u32::from(lw) * u32::from(h) / u32::from(w);
+                        println!("preset={label} output={w}x{h}@{}Hz capture_cap={} desktop={lw}x{lh} hidpi={}",plan.timing.rounded_refresh_hz(),plan.fps,plan.hidpi_width.is_some());
+                        use dockcap::displaylink::scaling::{DesktopSizes, Scale};
+                        let sizes = DesktopSizes::new((w, h), plan.hidpi_width, Scale::Automatic);
+                        let choices = Scale::ALL
+                            .into_iter()
+                            .filter(|scale| *scale != Scale::Automatic)
+                            .filter_map(|scale| sizes.choice(scale))
+                            .filter(|mode| mode.hi_dpi)
+                            .map(|mode| format!("{}x{}", mode.logical.0, mode.logical.1))
+                            .collect::<Vec<_>>();
+                        println!(
+                            "desktop_sizes={label} hidpi=[{}] native={w}x{h}",
+                            choices.join(",")
+                        );
+                    } else {
+                        println!("preset={label} unavailable");
+                    }
+                }
                 for entry in edid.detailed_timings() {
                     match entry.result {
                         Ok(timing) => println!("offset={:#x} preferred={} {}x{} clock_10khz={} refresh_hz={} ridge_mode={}",

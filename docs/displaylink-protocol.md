@@ -35,6 +35,111 @@ entry points, signature validity and safe update procedure have not been establi
 An ID match alone does not establish that flashing an image is appropriate.
 Vendor binaries and firmware are not copied into this repository.
 
+### December 2026 comparison with DisplayLink Manager 18.0.13
+
+REA `inspect-macho` on the installed agent and the local RustDisplay release
+build found the following imports. The comparison covers static references.
+It cannot establish which paths ran, USB command order or a working video link.
+
+| Capability | DisplayLinkUserAgent | RustDisplay |
+| --- | --- | --- |
+| Display reconfiguration callbacks | `CGDisplayRegisterReconfigurationCallback` | Same import in dockcap |
+| Screen capture | Preflight and request | Preflight in both binaries, request in the menu |
+| Frame status and dirty rectangles | Both ScreenCaptureKit keys | Both keys in dockcap |
+| Virtual displays | Direct class imports | Dynamic class lookup |
+| Device discovery and GPU | `IOServiceAddMatchingNotification`, `MTLCreateSystemDefaultDevice` | Neither import in the two binaries. The current driver polls and encodes on CPU. |
+
+REA evidence for this comparison, specific to these builds:
+
+- DisplayLinkUserAgent 18.0.13 `ev_590802dc1003611c90e5197c8d0d41f15abea9a9cc374b4e144b73e63d0d6fc7`
+- dockcap `ev_54fb62160249302caffb804f0de5c82126547f7191f3c51400e0c84d749e9757`
+- dockcap-menubar `ev_d67ceec5a6bad8724a063c5ca12e2cc32e3969c4201028cc1f6d7fadc61b3c3a`
+
+On the Dell 17e9:6013, connector 1 returned a valid M28U EDID. The user
+reported no signal with the prior RustDisplay desktop at 4K60, its direct
+1440p60 red pattern, and DisplayLink Manager at 4K60 and 1080p60. The pattern
+uses generated pixels and does not depend on desktop capture. macOS listing
+the display as online cannot confirm that the panel received video.
+
+Two guard conditions now have regression tests. A fresh presence probe clears
+old EDID readiness. A set-mode request (0x48/0x22) requires an authenticated
+0x14/0x22 reply with the matching counter and at least 22 bytes. Trailing
+padding is not a link-status field.
+
+Later in the same session only connector 0 returned the M28U's 384-byte EDID.
+A direct red test on connector 0 at 1440p120 received the expected mode reply
+and the dock acknowledged shutdown. The updated menu then selected connector 0
+automatically, restored the previous three-screen arrangement and completed the
+first desktop transfer at 4K60 in 13.6 seconds. The user still reported
+no signal on the panel.
+
+The follow-up build restores the Ridge sink to its idle state before each
+initial output probe and times the two closing markers from the mode request
+at 123 and 125 ms. The protocol comparison used the Vino
+[output recovery sequence](https://github.com/FireBurn/Vino/blob/main/drivers/gpu/drm/vino/drm_sink/bracket.rs)
+and [timing constants](https://github.com/FireBurn/Vino/blob/main/drivers/gpu/drm/vino/drm_sink.rs).
+On restart the dock acknowledged both pre-probe sequences. Connector 0
+returned the M28U again and the first desktop transfer completed in 12.3 s.
+The macOS display ID changed from 23 to 24. The derived virtual serial and
+all three screen positions matched across the restart.
+
+### M28U DisplayPort reconnect and signal check
+
+After the dock reconnected on another USB bus, the old transfer ended with
+`0xe00002ed` (device unresponsive). The first new session missed a
+`0x16/0x2e` reply. The manager retried with the new registry ID, rediscovered
+the M28U on output 0, restored the three-screen arrangement and completed
+the first transfer after 13.7 seconds. The panel still reported **No Signal**.
+
+| Test on output 0 | Host observation | Panel observation |
+| --- | --- | --- |
+| 4K60 desktop, Chroma Detail, changed regions | Red, green and blue samples verified on the virtual desktop. USB completions continued. | No Signal or standby |
+| Direct 4K60 color cycle, Balanced, explicit output 0, EDID offset `0x36` | Single-output discovery read 384 EDID bytes. The dock acknowledged the mode and completed repeated full frames. | No Signal or standby |
+
+The direct test bypassed the virtual desktop, capture, region selection and
+the automatic sweep of the second output. None is required to reproduce this
+failure. An acknowledged mode and a positive presence probe cannot establish
+DisplayPort link training. A direct Mac-to-monitor connection and a known-good
+DisplayPort cable are useful independent controls. Keep the dock powered and
+connected when storage is mounted through it.
+
+### Native and virtual routing
+
+The same panel appeared over the native DisplayPort path and in the Dell
+dock's EDID probe. Later the native display changed and the M28U remained
+on the dock. A retry completed on the host while the monitor stayed black.
+The tester subsequently reported that reconnecting restored the picture.
+These observations do not isolate a faulty cable, a link reset or a driver
+change as the cause.
+
+The failing request was the first `0x2e` marker after the mode request.
+The dock acknowledged mode 212, status 213 and `0x2f` 214. The driver sent
+`0x2e` state 0 at counter 215, scheduled 9 ms after the mode request.
+No matching reply was observed within the normal 64 ms wait. Older logs
+cannot distinguish a late reply from silence or an unrelated response.
+The 381–384 ms status timings during discovery include host-side work
+and do not establish the cause of the marker timeout.
+
+The diagnostic build logs both opening and closing markers relative to the
+mode request. If a paired `0x16/0x2e` reply is missing, the driver spends
+up to the remainder of 500 ms from request start listening for a late match.
+It sends no additional command during this observation. The original failure
+still terminates the session, even on a late match. Each reply summary prints
+at most eight headers and the count of any additional replies.
+
+Routing guard: before creating a virtual display, the driver reads the EDIDs of
+live native DisplayPort sinks from the registry and refuses (event
+`native_output`) when one is the same individual monitor as the dock output.
+"Same" means the same model bytes and a usable EDID serial; a placeholder serial
+never matches, so two identical models are never blocked by each other.
+The saved layout and the M28U serial descriptor agreed across reconnects.
+
+[Dell's UD22 port map](https://www.dell.com/support/kbdoc/en-ie/000202555/only-two-monitors-display-on-dell-universal-dock-ud22)
+identifies the DisplayPort next to Ethernet as dependent on DisplayLink.
+HDMI and the DisplayPort next to HDMI or the USB-C output can operate without
+the DisplayLink driver. Confirm the dock model and physical socket before
+applying this map. A driver connector index is not a physical port label.
+
 ## Implemented in Rust
 
 `dockcap::displaylink` forbids unsafe Rust; its artifact parsers borrow input slices. Its USB adapter uses
@@ -356,11 +461,11 @@ reviving the stream. Queue tests cover full/short completions, timeout, mixed
 cancellation outcomes and retained ownership; simulated completions do not
 establish native macOS behavior.
 
-A literal search of the supplied ARM64 executable found none of the complete
-five Wide tables or the quantization table. These may be generated or represented
-differently; their native producer remains unresolved. Codec/configuration
-applicability currently relies on the pinned public Ridge reconstruction and
-offline checks, rather than a captured video exchange on this dock.
+The [18.0.13 ARM64 analysis](codec-rea-18.md) found compact code-length
+counts that expand to all five Wide decoder tables. The full expanded
+tables and the two Rust quantizer blocks have no literal matches in that
+image. The native quantizer producer and the negotiated choice on this
+dock remain unresolved.
 
 An earlier monitor run stopped at exclusive claim (`0xe00002c5`) while Manager
 was running. After the user closed Manager and authorized the live test, Rust

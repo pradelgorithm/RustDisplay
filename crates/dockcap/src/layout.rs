@@ -21,9 +21,16 @@ pub enum Error {
     #[error("layout native operation failed: {0}")]
     Native(String),
 }
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
 pub struct Identity(String);
 impl Identity {
+    pub(crate) fn valid(&self) -> bool {
+        self.0.len() == 64
+            && self
+                .0
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    }
     /// Unknown serial remains distinct from a reported zero; UUID is required.
     pub fn native(
         uuid: &str,
@@ -45,12 +52,46 @@ impl Identity {
             return Err(Error::Invalid);
         }
         let edid = crate::displaylink::edid::Edid::parse(edid).map_err(|_| Error::Invalid)?;
+        match Self::panel(&edid) {
+            Some(identity) => Ok(identity),
+            None => Self::legacy_dock(edid.bytes(), connector, stable_usb_identity),
+        }
+    }
+
+    /// Product + individual monitor serial survives a port change, a different
+    /// EDID timing list, and a new USB registry identifier. `None` when the
+    /// EDID has no usable serial: two such monitors look identical.
+    fn panel(edid: &crate::displaylink::edid::Edid) -> Option<Self> {
+        let model = &edid.bytes()[8..12];
+        if let Some(serial) = edid.serial_text() {
+            return Some(Self(hash(
+                format!("panel-v1:{model:?}:{serial:?}").as_bytes(),
+            )));
+        }
+        let serial = edid.numeric_serial()?;
+        Some(Self(hash(
+            format!("panel-number-v1:{model:?}:{serial}").as_bytes(),
+        )))
+    }
+
+    /// Both EDIDs name the same individual monitor. A missing or placeholder
+    /// serial never matches, so two identical models cannot block each other.
+    pub fn same_panel(a: &[u8], b: &[u8]) -> bool {
+        use crate::displaylink::edid::Edid;
+        let panel = |bytes: &[u8]| Edid::parse(bytes).ok().and_then(|e| Self::panel(&e));
+        matches!((panel(a), panel(b)), (Some(x), Some(y)) if x == y)
+    }
+
+    /// The serial exposed to macOS stays fixed across modes and reconnects.
+    /// The caller still checks for live collisions before creating the display.
+    pub fn virtual_serial(&self) -> u32 {
+        let bytes = Sha256::digest(self.0.as_bytes());
+        u32::from_be_bytes(bytes[..4].try_into().unwrap()).max(1)
+    }
+
+    fn legacy_dock(edid: &[u8], connector: u8, stable_usb_identity: &str) -> Result<Self, Error> {
         Ok(Self(hash(
-            format!(
-                "dock:{connector}:{stable_usb_identity:?}:{}",
-                hash(edid.bytes())
-            )
-            .as_bytes(),
+            format!("dock:{connector}:{stable_usb_identity:?}:{}", hash(edid)).as_bytes(),
         )))
     }
 }
@@ -60,7 +101,7 @@ fn hash(bytes: &[u8]) -> String {
         .map(|b| format!("{b:02x}"))
         .collect()
 }
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Entry {
     pub identity: Identity,
     pub x: i32,
@@ -68,7 +109,7 @@ pub struct Entry {
     pub width: u32,
     pub height: u32,
 }
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Profile {
     pub entries: Vec<Entry>,
 }
@@ -79,12 +120,43 @@ impl Profile {
         }
         entries.sort_by(|a, b| a.identity.cmp(&b.identity));
         if entries.windows(2).any(|p| p[0].identity == p[1].identity)
-            || entries.iter().any(|e| e.width == 0 || e.height == 0)
+            || entries
+                .iter()
+                .any(|e| !e.identity.valid() || e.width == 0 || e.height == 0)
         {
             return Err(Error::Invalid);
         }
         Ok(Self { entries })
     }
+    /// Tile active screens edge-to-edge around the existing main display.
+    /// A vertical stack has no unambiguous left-to-right order.
+    pub fn row(&self, reverse: bool) -> Result<Self, Error> {
+        let mut screens = self.entries.clone();
+        screens.sort_by_key(|e| e.x);
+        if screens.len() < 2 || screens.windows(2).any(|p| p[0].x == p[1].x) {
+            return Err(Error::Native(
+                "Use Arrange Displays for a vertical stack or single screen".into(),
+            ));
+        }
+        if reverse {
+            screens.reverse();
+        }
+        let main = screens
+            .iter()
+            .position(|e| (e.x, e.y) == (0, 0))
+            .ok_or(Error::Invalid)?;
+        let mut x = -screens[..main]
+            .iter()
+            .map(|e| i64::from(e.width))
+            .sum::<i64>();
+        for screen in &mut screens {
+            screen.x = i32::try_from(x).map_err(|_| Error::Invalid)?;
+            screen.y = 0;
+            x += i64::from(screen.width);
+        }
+        Self::new(screens)
+    }
+
     fn key(&self) -> String {
         hash(
             self.entries
@@ -124,13 +196,6 @@ impl Store {
             let mut entries = Vec::with_capacity(count);
             for _ in 0..count {
                 let fields = fields::<5>(lines.next().ok_or(Error::Invalid)?)?;
-                if fields[0].len() != 64
-                    || !fields[0]
-                        .bytes()
-                        .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-                {
-                    return Err(Error::Invalid);
-                }
                 entries.push(Entry {
                     identity: Identity(fields[0].into()),
                     x: fields[1].parse().map_err(|_| Error::Invalid)?,
@@ -152,6 +217,40 @@ impl Store {
     pub fn find(&self, current: &Profile) -> Option<&Profile> {
         self.profiles.get(&current.key())
     }
+    /// Match the exact topology first. Only substitute a legacy key for the
+    /// owned screen. Conflicting old arrangements require a new arrangement.
+    fn resolve(
+        &self,
+        current: &Profile,
+        owner: &Identity,
+        previous: &[Identity],
+    ) -> Result<Option<Profile>, Error> {
+        if let Some(saved) = self.find(current) {
+            return Ok(Some(saved.clone()));
+        }
+        let substitute = |profile: &Profile, from: &Identity, to: &Identity| {
+            let mut entries = profile.entries.clone();
+            entries
+                .iter_mut()
+                .find(|e| e.identity == *from)
+                .ok_or(Error::Invalid)?
+                .identity = to.clone();
+            Profile::new(entries)
+        };
+        let mut result = None;
+        for old in previous {
+            let lookup = substitute(current, owner, old)?;
+            if let Some(saved) = self.find(&lookup) {
+                let mapped = substitute(saved, old, owner)?;
+                if result.as_ref().is_some_and(|p| *p != mapped) {
+                    return Ok(None);
+                }
+                result = Some(mapped);
+            }
+        }
+        Ok(result)
+    }
+
     /// Bootstrap inserts missing profiles only. Explicit later user movement may
     /// replace the exact topology, never another topology's profile.
     pub fn save(&mut self, path: &Path, profile: Profile, overwrite: bool) -> Result<bool, Error> {
@@ -376,6 +475,133 @@ mod tests {
         );
         fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }
+    #[test]
+    fn legacy_restore_preserves_positions_and_requires_one_matching_arrangement() {
+        let id = |name| Identity::native(name, None, None, None).unwrap();
+        let owner = id("stable");
+        let old = [id("port0"), id("port1")];
+        let profile = |identity: &Identity, x| {
+            Profile::new(vec![
+                Entry {
+                    identity: id("main"),
+                    x: 0,
+                    y: 0,
+                    width: 100,
+                    height: 80,
+                },
+                Entry {
+                    identity: identity.clone(),
+                    x,
+                    y: 0,
+                    width: 100,
+                    height: 80,
+                },
+            ])
+            .unwrap()
+        };
+        let mut store = Store::default();
+        let current = profile(&owner, 100);
+        let saved = profile(&old[0], -100);
+        store.profiles.insert(saved.key(), saved);
+        assert_eq!(
+            store.resolve(&current, &owner, &old).unwrap(),
+            Some(profile(&owner, -100))
+        );
+        let other = profile(&old[1], 100);
+        store.profiles.insert(other.key(), other);
+        assert_eq!(store.resolve(&current, &owner, &old).unwrap(), None);
+        store.profiles.insert(current.key(), current.clone());
+        assert_eq!(
+            store.resolve(&current, &owner, &old).unwrap(),
+            Some(current)
+        );
+    }
+
+    #[test]
+    fn numeric_panel_identity_is_product_scoped_and_ignores_dock_ports() {
+        let id = |number: u32, product: u8, port: u8| {
+            let mut edid = [0; 128];
+            edid[..8].copy_from_slice(&[0, 255, 255, 255, 255, 255, 255, 0]);
+            edid[10] = product;
+            edid[12..16].copy_from_slice(&number.to_le_bytes());
+            edid[18..20].copy_from_slice(&[1, 4]);
+            edid[127] = 0u8.wrapping_sub(edid.iter().fold(0u8, |a, b| a.wrapping_add(*b)));
+            Identity::dock(&edid, port, "test-dock").unwrap()
+        };
+        assert_eq!(id(9876543, 3, 0), id(9876543, 3, 1));
+        assert_ne!(id(9876543, 3, 0), id(9876544, 3, 0));
+        assert_ne!(id(9876543, 3, 0), id(9876543, 4, 0));
+        for placeholder in [0, 1, 0x01010101, 0x12345678, u32::MAX] {
+            assert_ne!(id(placeholder, 3, 0), id(placeholder, 3, 1));
+        }
+    }
+
+    #[test]
+    fn monitor_serial_survives_replug_port_and_timing_changes() {
+        fn id(serial: &[u8; 12], port: u8, timing: u8) -> Identity {
+            let mut edid = [0; 128];
+            edid[..8].copy_from_slice(&[0, 255, 255, 255, 255, 255, 255, 0]);
+            edid[18..20].copy_from_slice(&[1, 4]);
+            edid[54] = timing;
+            edid[108..113].copy_from_slice(&[0, 0, 0, 0xff, 0]);
+            edid[113..125].copy_from_slice(serial);
+            edid[127] = 0u8.wrapping_sub(edid.iter().fold(0u8, |a, b| a.wrapping_add(*b)));
+            Identity::dock(&edid, port, "unique-dock").unwrap()
+        }
+        let first = id(b"TEST00019832", 1, 7);
+        let moved = id(b"TEST00019832", 0, 19);
+        assert_eq!(first, moved);
+        assert_ne!(first.virtual_serial(), 0);
+        assert_eq!(first.virtual_serial(), moved.virtual_serial());
+        assert_ne!(first, id(b"TEST00019833", 1, 7));
+        assert_ne!(id(b"000000000000", 0, 7), id(b"000000000000", 1, 7));
+        assert!(!serde_json::to_string(&first).unwrap().contains("TEST"));
+    }
+
+    #[test]
+    fn same_panel_needs_a_real_serial_and_ignores_timing() {
+        let edid = |model: u8, number: u32, text: Option<&[u8; 12]>, timing: u8| {
+            let mut e = vec![0; 128];
+            e[..8].copy_from_slice(&[0, 255, 255, 255, 255, 255, 255, 0]);
+            e[10] = model;
+            e[12..16].copy_from_slice(&number.to_le_bytes());
+            e[18..20].copy_from_slice(&[1, 4]);
+            e[54] = timing;
+            if let Some(text) = text {
+                e[108..113].copy_from_slice(&[0, 0, 0, 0xff, 0]);
+                e[113..125].copy_from_slice(text);
+            }
+            e[127] = 0u8.wrapping_sub(e.iter().fold(0u8, |a, b| a.wrapping_add(*b)));
+            e
+        };
+        // The same monitor seen over a native DisplayPort sink and over a dock.
+        let text = Some(b"DEMO00000001");
+        assert!(Identity::same_panel(
+            &edid(7, 0x01010101, text, 1),
+            &edid(7, 0x01010101, text, 9)
+        ));
+        assert!(!Identity::same_panel(
+            &edid(7, 0x01010101, text, 1),
+            &edid(7, 0x01010101, Some(b"DEMO00000002"), 1)
+        ));
+        assert!(!Identity::same_panel(
+            &edid(7, 5, text, 1),
+            &edid(8, 5, text, 1)
+        ));
+        assert!(Identity::same_panel(
+            &edid(3, 8675309, None, 1),
+            &edid(3, 8675309, None, 2)
+        ));
+        // Placeholder serials are not evidence: identical bytes still differ.
+        for placeholder in [0, 1, 0x01010101, 0x12345678] {
+            let same = edid(3, placeholder, None, 1);
+            assert!(!Identity::same_panel(&same, &same));
+        }
+        let blank = edid(3, 0, Some(b"000000000000"), 1);
+        assert!(!Identity::same_panel(&blank, &blank));
+        assert!(!Identity::same_panel(&[0; 64], &edid(3, 8675309, None, 1)));
+    }
+
     #[test]
     fn dock_identity_is_edid_and_stable_metadata_not_runtime_display_ids() {
         let mut edid = vec![0; 128];

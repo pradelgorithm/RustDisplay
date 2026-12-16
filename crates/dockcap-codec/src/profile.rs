@@ -99,7 +99,6 @@ pub(crate) struct Quantizer {
 }
 
 impl Quantizer {
-    #[cfg(test)]
     #[inline]
     pub(crate) fn apply(self, value: i32) -> i32 {
         (value + self.bias + ((value >> 31) & self.negative_correction)) >> self.shift

@@ -16,7 +16,7 @@ objc2-screen-capture-kit = { version = "0.3.2", default-features = false, featur
 objc2-core-media = { version = "0.3.2", default-features = false, features = ["std", "CMSampleBuffer", "CMTime", "objc2-core-video"] }
 objc2-core-video = { version = "0.3.2", default-features = false, features = ["std", "CVBase", "CVBuffer", "CVImageBuffer", "CVPixelBuffer", "CVReturn", "objc2-io-surface"] }
 objc2-io-surface = { version = "0.3.2", default-features = false, features = ["std", "IOSurfaceRef", "IOSurfaceTypes"] }
-objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFRunLoop", "CFUUID", "CFDate", "CFString", "CFArray", "CFDictionary", "CFNumber", "CFCGTypes"] }
+objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFRunLoop", "CFUUID", "CFDate", "CFString", "CFArray", "CFData", "CFDictionary", "CFNumber", "CFCGTypes"] }
 objc2-io-kit = { version = "0.3.2", default-features = false, features = ["std", "libc"] }
 block2 = "0.6.2"
 dispatch2 = "0.3.1"

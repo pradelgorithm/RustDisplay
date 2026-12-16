@@ -784,7 +784,7 @@ dependencies = [
 
 [[package]]
 name = "dockcap"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "aes",
  "block2 0.6.2",
@@ -815,7 +815,7 @@ dependencies = [
 
 [[package]]
 name = "dockcap-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "dockcap",
  "serde_json",
@@ -823,7 +823,7 @@ dependencies = [
 
 [[package]]
 name = "dockcap-codec"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "thiserror 2.0.21",
  "wide",
@@ -831,7 +831,7 @@ dependencies = [
 
 [[package]]
 name = "dockcap-gui"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "dockcap",
  "eframe",
@@ -843,7 +843,7 @@ dependencies = [
 
 [[package]]
 name = "dockcap-lab"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "crossbeam-epoch",
  "dockcap",
@@ -856,7 +856,7 @@ dependencies = [
 
 [[package]]
 name = "dockcap-manager"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "dockcap",
  "serde",
@@ -865,7 +865,7 @@ dependencies = [
 
 [[package]]
 name = "dockcap-menubar"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "dockcap",
  "dockcap-manager",

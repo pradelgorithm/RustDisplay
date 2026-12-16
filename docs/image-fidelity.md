@@ -185,8 +185,10 @@ as `displaylink::codec`. `RidgeProfile` owns the emitted
 quality table. `FrameEncoder` owns a fixed profile and its cache; damage resets
 preserve that profile. Decoder arm, opening pixels and every subsequent frame
 use the selected profile. Session selection is rejected after video activation.
-An oversized strip fails frame preparation before USB submission; the encoder
-does not silently switch quantization under an already configured decoder.
+If a strip exceeds 4,062 bytes, the encoder reduces AC magnitudes and packs
+it once more with the same tables. All DC values and nonzero positions survive.
+Only oversized strips take this extra lossy step. An insufficient frame budget
+still fails before USB submission. See the [stress test and bounds](codec-rea-18.md#oversized-strips).
 
 Offline tools moved into `dockcap-lab`, with fixtures and RGB metrics shared
 by the real Rust encoder comparison. Both profiles retain the one-blue-code

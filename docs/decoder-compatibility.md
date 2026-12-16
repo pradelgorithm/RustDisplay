@@ -2,9 +2,16 @@
 
 RustDisplay must encode a format accepted by the receiver in the dock. An offline Rust encoder/decoder round trip establishes local correctness, not that a physical dock implements that format. A portable implementation must keep those claims separate for each device, firmware and negotiated protocol.
 
-## Artifact and scope
+## Newer codebook evidence
 
-The current native investigation uses the extracted ARM64 Mach-O `DisplayLinkUserAgent-arm64`, SHA-256 `67da2844993685d87eef41f959a9398df50df44331d2b76bc8666304ea08eaeb`. Local analysis artifacts are retained in the external `displaylink-protocol-analysis/` evidence directory; they are not redistributable project dependencies. Addresses below belong to this exact artifact and are not stable API identifiers.
+The [18.0.13 REA analysis](codec-rea-18.md) matches compact code-length
+counts to all five Wide tables and identifies a selectable wider family.
+The earlier factory trace below uses a different executable. Its addresses
+and routing values are specific to that artifact.
+
+## Earlier factory investigation
+
+The factory investigation used the extracted ARM64 Mach-O `DisplayLinkUserAgent-arm64`, SHA-256 `67da2844993685d87eef41f959a9398df50df44331d2b76bc8666304ea08eaeb`. Local analysis artifacts are retained in the external `displaylink-protocol-analysis/` evidence directory. They are outside the project dependencies.
 
 This follow-up is offline static analysis with Ghidra 12.1.4 through REA. It does not run the vendor application, touch USB, modify firmware, or change the working desktop. Decompiled types and parameter names are hypotheses; indirect calls and the distinction between head management and pixel encoding require explicit provenance.
 

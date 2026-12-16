@@ -16,7 +16,9 @@ pub mod firmware;
 pub mod link;
 pub mod mode;
 pub mod packet;
+pub mod preset;
 pub mod routing;
+pub mod scaling;
 #[cfg(target_os = "macos")]
 pub mod session;
 #[cfg(target_os = "macos")]

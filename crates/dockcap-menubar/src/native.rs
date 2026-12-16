@@ -1,12 +1,17 @@
 use crate::Args;
-use dockcap_manager::{Manager, PreferredMode, State};
+use dockcap::{
+    displaylink::scaling::{DesktopSizes, Scale},
+    layout::Identity,
+};
+use dockcap_manager::{DockOutput, Manager, PreferredMode, Slot, State};
 use objc2::rc::{autoreleasepool, Retained};
 use objc2::{define_class, msg_send, sel, DefinedClass, MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{
-    NSApplication, NSApplicationActivationPolicy, NSEventMask, NSMenu, NSMenuItem, NSStatusBar,
-    NSStatusItem, NSWorkspace,
+    NSApplication, NSApplicationActivationPolicy, NSEventMask, NSMenu, NSMenuItem,
+    NSRunningApplication, NSStatusBar, NSStatusItem, NSWorkspace,
 };
 use objc2_foundation::{NSDate, NSDefaultRunLoopMode, NSObject, NSObjectProtocol, NSString, NSURL};
+use std::time::{Duration, Instant};
 use std::{
     cell::Cell,
     panic::{catch_unwind, AssertUnwindSafe},
@@ -16,11 +21,17 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Action {
     Start,
+    Access,
     Stop,
     Retry,
-    Native4k60,
-    Smooth1440p120,
+    Mode(PreferredMode),
+    Size(Scale),
+    Output(DockOutput),
     Logs,
+    Arrange,
+    Row(bool),
+    Save(Slot),
+    Restore(Slot),
 }
 #[derive(Default)]
 struct Actions {
@@ -42,9 +53,24 @@ impl Actions {
             1 => Some(Action::Start),
             2 => Some(Action::Stop),
             3 => Some(Action::Retry),
-            4 => Some(Action::Native4k60),
-            5 => Some(Action::Smooth1440p120),
+            4 => Some(Action::Mode(PreferredMode::Quality)),
+            5 => Some(Action::Mode(PreferredMode::Smooth)),
             6 => Some(Action::Logs),
+            8 => Some(Action::Arrange),
+            9 => Some(Action::Row(false)),
+            10 => Some(Action::Row(true)),
+            11 => Some(Action::Save(Slot::A)),
+            12 => Some(Action::Restore(Slot::A)),
+            13 => Some(Action::Save(Slot::B)),
+            14 => Some(Action::Restore(Slot::B)),
+            15 => Some(Action::Access),
+            16 => Some(Action::Output(DockOutput::Auto)),
+            17 => Some(Action::Output(DockOutput::Zero)),
+            18 => Some(Action::Output(DockOutput::One)),
+            20.. => Scale::ALL
+                .get((tag - 20) as usize)
+                .copied()
+                .map(Action::Size),
             _ => None,
         };
         // One pending intent is bounded. Quit is a separate sticky latch.
@@ -80,11 +106,16 @@ struct MenuView {
     label: &'static str,
     detail: String,
     start: bool,
+    vendor_active: bool,
     stop: bool,
     retry: bool,
-    retry_cleanup: bool,
+    retry_label: &'static str,
     quitting: bool,
     mode: PreferredMode,
+    output: DockOutput,
+    desktop: Option<(Identity, DesktopSizes)>,
+    layout_enabled: bool,
+    favorites: [bool; 2],
 }
 struct MenuBar {
     bar: Retained<NSStatusBar>,
@@ -94,13 +125,31 @@ struct MenuBar {
     state: Retained<NSMenuItem>,
     detail: Retained<NSMenuItem>,
     start: Retained<NSMenuItem>,
+    access: Retained<NSMenuItem>,
     stop: Retained<NSMenuItem>,
     retry: Retained<NSMenuItem>,
-    native: Retained<NSMenuItem>,
+    quality: Retained<NSMenuItem>,
+    outputs: [Retained<NSMenuItem>; 3],
+    size: Retained<NSMenuItem>,
+    sizes: Vec<Retained<NSMenuItem>>,
     smooth: Retained<NSMenuItem>,
     actions: Vec<Retained<NSMenuItem>>,
+    layout: Vec<Retained<NSMenuItem>>,
+    favorites: [(Retained<NSMenuItem>, Retained<NSMenuItem>); 2],
     last_view: Option<MenuView>,
 }
+fn size_label(sizes: DesktopSizes, scale: Scale) -> Option<String> {
+    let (w, h) = sizes.choice(scale)?.logical;
+    Some(match scale {
+        Scale::Automatic if sizes.requested != sizes.effective() => {
+            format!("Automatic · {w} × {h} (temporary)")
+        }
+        Scale::Automatic => format!("Automatic · {w} × {h}"),
+        Scale::Native => format!("{w} × {h} · Native"),
+        _ => format!("{w} × {h} · HiDPI"),
+    })
+}
+
 impl MenuBar {
     fn new(mtm: MainThreadMarker) -> Result<Self> {
         let bar = NSStatusBar::systemStatusBar();
@@ -108,7 +157,7 @@ impl MenuBar {
         let menu = NSMenu::initWithTitle(NSMenu::alloc(mtm), &NSString::from_str("RustDisplay"));
         menu.setAutoenablesItems(false);
         let target = DockCaptureMenuTarget::new(mtm);
-        let make = |title: &str, tag: Option<isize>| {
+        let make_in = |parent: &NSMenu, title: &str, tag: Option<isize>| {
             // SAFETY: all action selectors name choose: with the exact one-object
             // sender ABI; this owner's retained target outlives attached items.
             let item = unsafe {
@@ -127,9 +176,10 @@ impl MenuBar {
             } else {
                 item.setEnabled(false);
             }
-            menu.addItem(&item);
+            parent.addItem(&item);
             item
         };
+        let make = |title: &str, tag| make_in(&menu, title, tag);
         let state = make("RustDisplay", None);
         let detail = make("Initializing controller…", None);
         menu.addItem(&NSMenuItem::separatorItem(mtm));
@@ -137,20 +187,60 @@ impl MenuBar {
         let stop = make("Stop", Some(2));
         let retry = make("Retry Connection", Some(3));
         menu.addItem(&NSMenuItem::separatorItem(mtm));
-        let native = make("4K · 60 Hz", Some(4));
-        let smooth = make("1440p · 120 Hz", Some(5));
+        let quality = make("Quality · Prefer resolution", Some(4));
+        let smooth = make("Smooth · Prefer refresh rate", Some(5));
+        let size = make("Desktop Size", None);
+        let submenu =
+            NSMenu::initWithTitle(NSMenu::alloc(mtm), &NSString::from_str("Desktop Size"));
+        submenu.setAutoenablesItems(false);
+        size.setSubmenu(Some(&submenu));
+        let sizes: Vec<_> = (0..Scale::ALL.len())
+            .map(|index| make_in(&submenu, "", Some(20 + index as isize)))
+            .collect();
         menu.addItem(&NSMenuItem::separatorItem(mtm));
+        let outputs = [
+            make("Dock Output · Automatic", Some(16)),
+            make("Dock Output 0", Some(17)),
+            make("Dock Output 1", Some(18)),
+        ];
+        menu.addItem(&NSMenuItem::separatorItem(mtm));
+        let arrange = make("Arrange Displays…", Some(8));
+        let layout = vec![
+            make("Align in a Row", Some(9)),
+            make("Reverse Display Order", Some(10)),
+        ];
+        menu.addItem(&NSMenuItem::separatorItem(mtm));
+        let favorites = [
+            (
+                make("Apply Favorite A", Some(12)),
+                make("Save Favorite A", Some(11)),
+            ),
+            (
+                make("Apply Favorite B", Some(14)),
+                make("Save Favorite B", Some(13)),
+            ),
+        ];
+        menu.addItem(&NSMenuItem::separatorItem(mtm));
+        let access = make("Screen Recording Access…", Some(15));
         let logs = make("Open Logs", Some(6));
         let quit = make("Quit RustDisplay", Some(7));
-        let actions = vec![
+        let mut actions = vec![
             start.clone(),
+            access.clone(),
             stop.clone(),
             retry.clone(),
-            native.clone(),
+            quality.clone(),
             smooth.clone(),
+            arrange,
             logs,
             quit,
         ];
+        actions.extend(outputs.iter().cloned());
+        actions.extend(sizes.iter().cloned());
+        actions.extend(layout.iter().cloned());
+        for (restore, save) in &favorites {
+            actions.extend([restore.clone(), save.clone()]);
+        }
         if let Some(button) = item.button(mtm) {
             button.setTitle(&NSString::from_str("RD"));
             button.setToolTip(Some(&NSString::from_str("RustDisplay")));
@@ -167,11 +257,17 @@ impl MenuBar {
             state,
             detail,
             start,
+            access,
             stop,
             retry,
-            native,
+            quality,
+            outputs,
+            size,
+            sizes,
             smooth,
             actions,
+            layout,
+            favorites,
             last_view: None,
         })
     }
@@ -181,6 +277,8 @@ impl MenuBar {
         error: Option<&str>,
         quitting: bool,
         retry_cleanup: bool,
+        favorites: [bool; 2],
+        vendor_active: bool,
     ) {
         let snapshot = manager.snapshot();
         let label = if retry_cleanup {
@@ -189,7 +287,8 @@ impl MenuBar {
             "Stopping before quitting…"
         } else {
             match snapshot.state {
-                State::Stopped => "Stopped",
+                State::Stopped if vendor_active => "DisplayLink Manager is open",
+                State::Stopped => "RustDisplay driver stopped",
                 State::Discovering => "Looking for dock…",
                 State::WaitingForDock => "Waiting for dock",
                 State::Starting => "Starting display…",
@@ -201,13 +300,36 @@ impl MenuBar {
         };
         let view = MenuView {
             label,
-            detail: short_message(error.unwrap_or(&snapshot.message)),
-            start: !quitting && !snapshot.enabled,
+            detail: short_message(match snapshot.state {
+                State::Backoff | State::Refused if !snapshot.message.is_empty() => {
+                    &snapshot.message
+                }
+                State::Stopped | State::WaitingForDock | State::Discovering => {
+                    error.unwrap_or("Arrangement and favorites available")
+                }
+                _ => error.unwrap_or(&snapshot.message),
+            }),
+            start: !quitting && !snapshot.enabled && !vendor_active,
+            vendor_active,
             stop: !quitting && (snapshot.enabled || snapshot.child_id.is_some()),
             retry: retry_cleanup || (!quitting && snapshot.enabled),
-            retry_cleanup,
+            retry_label: if retry_cleanup {
+                "Retry Quit Cleanup"
+            } else if snapshot.child_id.is_some() {
+                "Reconnect Display"
+            } else {
+                "Retry Connection"
+            },
             quitting,
             mode: snapshot.mode,
+            output: snapshot.output,
+            desktop: snapshot.desktop,
+            layout_enabled: !quitting
+                && matches!(
+                    snapshot.state,
+                    State::Running | State::Stopped | State::WaitingForDock | State::Discovering
+                ),
+            favorites,
         };
         // Compare rendered facts, not PID/log-path noise. Idle ticks create no
         // Foundation strings and do not mutate native menu controls.
@@ -216,28 +338,72 @@ impl MenuBar {
         }
         self.state.setTitle(&NSString::from_str(view.label));
         self.detail.setTitle(&NSString::from_str(&view.detail));
+        self.start
+            .setTitle(&NSString::from_str(if view.vendor_active {
+                "Quit DisplayLink Manager to Start"
+            } else {
+                "Start"
+            }));
         self.start.setEnabled(view.start);
+        self.access.setEnabled(view.start);
         self.stop.setEnabled(view.stop);
-        self.retry.setTitle(&NSString::from_str(if retry_cleanup {
-            "Retry Quit Cleanup"
-        } else {
-            "Retry Connection"
-        }));
+        self.retry.setTitle(&NSString::from_str(view.retry_label));
         self.retry.setEnabled(view.retry);
-        self.native.setEnabled(!quitting);
+        for (item, output) in
+            self.outputs
+                .iter()
+                .zip([DockOutput::Auto, DockOutput::Zero, DockOutput::One])
+        {
+            item.setEnabled(!quitting);
+            item.setState(if snapshot.output == output { 1 } else { 0 });
+        }
+        let desktop = view.desktop.as_ref().map(|(_, sizes)| *sizes);
+        let title = desktop.and_then(DesktopSizes::active).map_or_else(
+            || "Desktop Size".to_string(),
+            |mode| format!("Desktop Size · {} × {}", mode.logical.0, mode.logical.1),
+        );
+        self.size.setTitle(&NSString::from_str(&title));
+        self.size.setEnabled(!quitting && desktop.is_some());
+        for (item, scale) in self.sizes.iter().zip(Scale::ALL) {
+            let label = desktop.and_then(|sizes| size_label(sizes, scale));
+            item.setHidden(label.is_none());
+            item.setEnabled(!quitting && label.is_some());
+            if let Some(title) = label {
+                item.setTitle(&NSString::from_str(&title));
+            }
+            item.setState(if desktop.is_some_and(|sizes| sizes.effective() == scale) {
+                1
+            } else {
+                0
+            });
+        }
+        self.quality.setEnabled(!quitting);
         self.smooth.setEnabled(!quitting);
-        self.native
-            .setState(if snapshot.mode == PreferredMode::Native4k60 {
+        self.quality
+            .setState(if snapshot.mode == PreferredMode::Quality {
                 1
             } else {
                 0
             });
         self.smooth
-            .setState(if snapshot.mode == PreferredMode::Smooth1440p120 {
+            .setState(if snapshot.mode == PreferredMode::Smooth {
                 1
             } else {
                 0
             });
+        for item in &self.layout {
+            item.setEnabled(view.layout_enabled);
+        }
+        for ((restore, save), (slot, exists)) in self
+            .favorites
+            .iter()
+            .zip(["A", "B"].into_iter().zip(view.favorites))
+        {
+            restore.setEnabled(view.layout_enabled && exists);
+            save.setEnabled(view.layout_enabled);
+            let verb = if exists { "Replace" } else { "Save" };
+            save.setTitle(&NSString::from_str(&format!("{verb} Favorite {slot}")));
+        }
         self.last_view = Some(view);
     }
 }
@@ -263,6 +429,16 @@ fn short_message(message: &str) -> String {
         .take(160)
         .collect()
 }
+fn open_displays() -> Result<()> {
+    let url = NSURL::URLWithString(&NSString::from_str(
+        "x-apple.systempreferences:com.apple.Displays-Settings.extension",
+    ))
+    .ok_or("Invalid Displays settings URL")?;
+    if !NSWorkspace::sharedWorkspace().openURL(&url) {
+        return Err("Open System Settings → Displays to arrange your displays".into());
+    }
+    Ok(())
+}
 fn open_logs(manager: &Manager) -> Result<()> {
     let path = manager
         .log_path()
@@ -278,26 +454,57 @@ fn open_logs(manager: &Manager) -> Result<()> {
 // still opens, only not on the Screen Recording list.
 const SCREEN_RECORDING_PANE: &str =
     "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture";
-fn open_screen_recording_settings() {
-    if let Some(url) = NSURL::URLWithString(&NSString::from_str(SCREEN_RECORDING_PANE)) {
-        NSWorkspace::sharedWorkspace().openURL(&url);
+fn vendor_running() -> bool {
+    NSRunningApplication::runningApplicationsWithBundleIdentifier(&NSString::from_str(
+        "com.displaylink.DisplayLinkUserAgent",
+    ))
+    .iter()
+    .any(|app| !app.isTerminated())
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum StartDecision {
+    VendorBusy,
+    NeedsAccess,
+    Start,
+}
+
+fn start_decision(vendor_active: bool, preflight: impl FnOnce() -> bool) -> StartDecision {
+    if vendor_active {
+        StartDecision::VendorBusy
+    } else if preflight() {
+        StartDecision::Start
+    } else {
+        StartDecision::NeedsAccess
     }
+}
+
+// Only an explicit Access action may request permission or open Settings.
+// Launch, Start and retries never navigate away from the menu.
+fn request_access() -> Result<()> {
+    if vendor_running() {
+        return Err("Quit DisplayLink Manager first".into());
+    }
+    if dockcap::capture::has_screen_recording_access()
+        || dockcap::capture::request_screen_recording_access()
+    {
+        return Ok(());
+    }
+    let url = NSURL::URLWithString(&NSString::from_str(SCREEN_RECORDING_PANE))
+        .ok_or("Invalid Screen Recording settings URL")?;
+    if !NSWorkspace::sharedWorkspace().openURL(&url) {
+        return Err("Open Screen Recording in Privacy & Security".into());
+    }
+    Err("After enabling this copy, quit and reopen RustDisplay".into())
 }
 fn start_capture(manager: &mut Manager) -> Result<()> {
-    // Permission belongs to this app's launch context, not whichever terminal
-    // previously ran the same driver. This runs on explicit app launch/Start,
-    // outside manager retries. Request in the actual app context so macOS can
-    // register its identity without selecting a potentially stale bundle copy.
-    if !dockcap::capture::has_screen_recording_access()
-        && !dockcap::capture::request_screen_recording_access()
-    {
-        // The system prompt appears only once per identity; this reaches the switch every time.
-        open_screen_recording_settings();
-        return Err("Screen Recording permission required: enable RustDisplay in System Settings, then Quit & Reopen".into());
+    match start_decision(vendor_running(),dockcap::capture::has_screen_recording_access) {
+        StartDecision::VendorBusy => Ok(()),
+        StartDecision::NeedsAccess => Err("This copy lacks Screen Recording access. Use the approved app or choose Screen Recording Access…".into()),
+        StartDecision::Start => { manager.start(); Ok(()) }
     }
-    manager.start();
-    Ok(())
 }
+
 pub(super) fn run(args: Args) -> Result<()> {
     let mtm = MainThreadMarker::new().ok_or("menu bar must run on the main thread")?;
     // Manager owns the single-instance guard before log/state files are opened.
@@ -322,48 +529,103 @@ pub(super) fn run(args: Args) -> Result<()> {
         app.finishLaunching();
         Ok((app, ui))
     })?;
-    let mut error = if args.paused {
-        None
-    } else {
-        start_capture(&mut manager)
-            .err()
-            .map(|e| short_message(&e.to_string()))
-    };
+    let mut error = autoreleasepool(|_| {
+        if args.paused {
+            None
+        } else {
+            start_capture(&mut manager)
+                .err()
+                .map(|e| short_message(&e.to_string()))
+        }
+    });
+    let mut vendor_active = autoreleasepool(|_| vendor_running());
+    let mut vendor_checked = Instant::now();
+    let mut favorite_slots = [Slot::A, Slot::B].map(|slot| manager.has_favorite(slot));
+    let mut pending = None;
     let mut quitting = false;
     let mut retry_cleanup = false;
     loop {
         let done = autoreleasepool(|_| {
             if ui.target.ivars().quitting.get() && !quitting {
                 quitting = true;
+                pending = None;
                 if let Err(problem) = manager.stop() {
                     error = Some(short_message(&problem.to_string()));
                 }
             }
             if let Some(action) = ui.target.ivars().pending.take() {
+                if !matches!(action, Action::Logs) {
+                    pending = None;
+                }
+                let mut notice = None;
                 let result: Result<()> = match action {
                     Action::Start => start_capture(&mut manager),
+                    Action::Access => request_access().map(|()| {
+                        notice = Some("Screen Recording access confirmed. Choose Start.".into());
+                    }),
                     Action::Stop => manager.stop().map_err(Into::into),
                     Action::Retry => {
                         if quitting {
                             retry_cleanup = false;
                             manager.stop().map_err(Into::into)
                         } else {
-                            manager.retry();
-                            Ok(())
+                            manager.retry().map_err(Into::into)
                         }
                     }
-                    Action::Native4k60 => manager
-                        .select_mode(PreferredMode::Native4k60)
+                    Action::Mode(mode) => manager.select_mode(mode).map_err(Into::into),
+                    Action::Size(scale) => {
+                        match ui.last_view.as_ref().and_then(|v| v.desktop.as_ref()) {
+                            Some((id, _)) => manager.select_scale(id, scale).map_err(Into::into),
+                            None => Err("Wait for a dock display to connect".into()),
+                        }
+                    }
+                    Action::Output(output) => manager.select_output(output).map_err(Into::into),
+                    Action::Arrange => open_displays(),
+                    Action::Row(reverse) => manager
+                        .arrange_row(reverse)
+                        .map(|()| {
+                            notice = Some("Displays arranged".to_string());
+                        })
                         .map_err(Into::into),
-                    Action::Smooth1440p120 => manager
-                        .select_mode(PreferredMode::Smooth1440p120)
+                    Action::Save(slot) => manager
+                        .save_favorite(slot)
+                        .map(|()| {
+                            favorite_slots[usize::from(slot == Slot::B)] = true;
+                            notice = Some(format!("Saved Favorite {slot:?}"));
+                        })
+                        .map_err(Into::into),
+                    Action::Restore(slot) => manager
+                        .restore_favorite(slot)
+                        .map(|next| {
+                            if let Some(favorite) = next {
+                                pending = Some((favorite, Instant::now(), slot));
+                                notice = Some(format!("Switching mode for Favorite {slot:?}…"));
+                            } else {
+                                notice = Some(format!("Applied Favorite {slot:?}"));
+                            }
+                        })
                         .map_err(Into::into),
                     Action::Logs => open_logs(&manager),
                 };
-                error = result.err().map(|e| short_message(&e.to_string()));
+                error = result
+                    .err()
+                    .map(|e| short_message(&e.to_string()))
+                    .or(notice);
             }
             if let Err(problem) = manager.tick() {
                 error = Some(short_message(&problem.to_string()));
+            }
+            if let Some((favorite, started, slot)) = pending.take() {
+                if started.elapsed() >= Duration::from_secs(60) {
+                    error =
+                        Some("Timed out waiting for the display to restore this favorite".into());
+                } else {
+                    match manager.finish_favorite(&favorite) {
+                        Ok(true) => error = Some(format!("Applied Favorite {slot:?}")),
+                        Ok(false) => pending = Some((favorite, started, slot)),
+                        Err(problem) => error = Some(short_message(&problem.to_string())),
+                    }
+                }
             }
             if ui.target.ivars().panicked.get() {
                 error = Some("Menu action failed; stopping safely".into());
@@ -377,7 +639,18 @@ pub(super) fn run(args: Args) -> Result<()> {
                     }
                 }
             }
-            ui.update(&manager, error.as_deref(), quitting, retry_cleanup);
+            if vendor_checked.elapsed() >= Duration::from_secs(2) {
+                vendor_active = vendor_running();
+                vendor_checked = Instant::now();
+            }
+            ui.update(
+                &manager,
+                error.as_deref(),
+                quitting,
+                retry_cleanup,
+                favorite_slots,
+                vendor_active,
+            );
             // No RefCell or manager borrow crosses sendEvent: Objective-C menu
             // callbacks enqueue bounded intents only, then this loop consumes them.
             let until = NSDate::dateWithTimeIntervalSinceNow(0.25);
@@ -406,10 +679,79 @@ pub(super) fn run(args: Args) -> Result<()> {
 mod tests {
     use super::*;
     #[test]
+    fn start_never_prompts_and_checks_external_owner_first() {
+        assert_eq!(
+            start_decision(true, || panic!("unexpected preflight")),
+            StartDecision::VendorBusy
+        );
+        for _ in 0..3 {
+            assert_eq!(start_decision(false, || false), StartDecision::NeedsAccess);
+        }
+        assert_eq!(start_decision(false, || true), StartDecision::Start);
+        let actions = Actions::default();
+        actions.choose(1);
+        assert_eq!(actions.pending.take(), Some(Action::Start));
+        actions.choose(15);
+        assert_eq!(actions.pending.take(), Some(Action::Access));
+    }
+
+    #[test]
+    #[ignore = "requires a running DisplayLink Manager, reads app inventory only"]
+    fn live_detects_displaylink_manager() {
+        assert!(autoreleasepool(|_| vendor_running()));
+    }
+
+    #[test]
     fn menu_messages_are_bounded_and_single_line() {
         let message = short_message(&format!("a\nb{}", "é".repeat(1000)));
         assert_eq!(message.chars().count(), 160);
         assert!(!message.contains('\n'));
+    }
+    #[test]
+    fn menu_shows_points_and_marks_temporary_fallback() {
+        let quality = DesktopSizes::new((3840, 2160), Some(2304), Scale::Points1692);
+        assert_eq!(
+            size_label(quality, Scale::Points1692).as_deref(),
+            Some("3008 × 1692 · HiDPI")
+        );
+        let smooth = DesktopSizes::new((2560, 1440), Some(2304), quality.requested);
+        assert!(size_label(smooth, Scale::Points1692).is_none());
+        assert_eq!(
+            size_label(smooth, Scale::Automatic).as_deref(),
+            Some("Automatic · 2304 × 1296 (temporary)")
+        );
+        assert_eq!(
+            size_label(smooth, Scale::Native).as_deref(),
+            Some("2560 × 1440 · Native")
+        );
+    }
+
+    #[test]
+    fn arrangement_and_favorites_have_separate_menu_actions() {
+        let actions = Actions::default();
+        for (tag, expected) in [
+            (4, Action::Mode(PreferredMode::Quality)),
+            (5, Action::Mode(PreferredMode::Smooth)),
+            (16, Action::Output(DockOutput::Auto)),
+            (17, Action::Output(DockOutput::Zero)),
+            (18, Action::Output(DockOutput::One)),
+            (20, Action::Size(Scale::Automatic)),
+            (25, Action::Size(Scale::Points1692)),
+            (26, Action::Size(Scale::Native)),
+            (8, Action::Arrange),
+            (9, Action::Row(false)),
+            (10, Action::Row(true)),
+            (11, Action::Save(Slot::A)),
+            (12, Action::Restore(Slot::A)),
+            (13, Action::Save(Slot::B)),
+            (14, Action::Restore(Slot::B)),
+        ] {
+            actions.choose(tag);
+            assert_eq!(actions.pending.take(), Some(expected));
+        }
+        actions.choose(7);
+        actions.choose(12);
+        assert_eq!(actions.pending.take(), None);
     }
     #[test]
     fn quit_intent_is_sticky_and_still_allows_cleanup_retry() {

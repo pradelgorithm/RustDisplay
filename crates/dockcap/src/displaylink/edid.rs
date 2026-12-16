@@ -88,6 +88,59 @@ impl<'a> Edid<'a> {
         self.supplied[8..12] == [0x3a, 0xd4, 0x9c, 7]
     }
 
+    /// Display product name only. Never use a serial or arbitrary text
+    /// descriptor as a fallback, or use this label for layout identity.
+    pub fn product_name(&self) -> Option<&'a str> {
+        self.text_descriptor(0xfc)
+    }
+
+    /// Available only to the identity hasher. Never expose this as a display name.
+    pub(crate) fn serial_text(&self) -> Option<&'a str> {
+        let serial = self.text_descriptor(0xff)?;
+        let bytes = serial.as_bytes();
+        (serial.len() >= 5
+            && serial.bytes().any(|b| b.is_ascii_digit())
+            && !bytes.iter().all(|b| *b == bytes[0])
+            && !matches!(
+                serial,
+                "123456" | "12345678" | "123456789" | "1234567890" | "0123456789"
+            ))
+        .then_some(serial)
+    }
+
+    /// Base EDID numeric serial for monitors without a usable text descriptor.
+    /// Repeated bytes and common factory defaults cannot identify a panel.
+    pub(crate) fn numeric_serial(&self) -> Option<u32> {
+        let bytes = self.bytes();
+        if self.is_bridge_placeholder() || bytes[18] != 1 || bytes[19] > 4 {
+            return None;
+        }
+        let raw = &bytes[12..16];
+        let serial = u32::from_le_bytes(raw.try_into().ok()?);
+        if raw.iter().all(|b| *b == raw[0])
+            || matches!(serial, 1 | 0x12345678 | 0x01020304 | 0x04030201 | 12345678)
+        {
+            return None;
+        }
+        Some(serial)
+    }
+
+    fn text_descriptor(&self, tag: u8) -> Option<&'a str> {
+        let bytes = self.bytes();
+        if self.is_bridge_placeholder() || bytes[18] != 1 || bytes[19] > 4 {
+            return None;
+        }
+        bytes[54..126].chunks_exact(18).find_map(|descriptor| {
+            let text = descriptor.strip_prefix(&[0, 0, 0, tag, 0])?;
+            let line = text.split(|&b| b == b'\n' || b == 0).next()?;
+            if !line.iter().all(|b| (0x20..=0x7e).contains(b)) {
+                return None;
+            }
+            let name = std::str::from_utf8(line).ok()?.trim();
+            (!name.is_empty()).then_some(name)
+        })
+    }
+
     /// Base/CTA DTDs and DisplayID 1.2 type-I explicit timings. Standard,
     /// established and CTA short descriptors are not synthesized into timings.
     /// Unsupported encodings and malformed sections remain positioned issues.
@@ -241,6 +294,25 @@ mod tests {
             fix(block);
         }
         bytes
+    }
+
+    #[test]
+    fn product_name_uses_only_printable_base_block_name_descriptors() {
+        let mut bytes = sample();
+        bytes[72..77].copy_from_slice(&[0, 0, 0, 0xff, 0]);
+        bytes[77..90].copy_from_slice(b"SERIAL NUMBER");
+        bytes[90..95].copy_from_slice(&[0, 0, 0, 0xfc, 0]);
+        for (text, expected) in [
+            (&b" M28U  \n     "[..], Some("M28U")),
+            (b"Full Name 123", Some("Full Name 123")),
+            (b"             ", None),
+            (b"Injected\rText", None),
+            (b"\xffName        ", None),
+        ] {
+            bytes[95..108].copy_from_slice(text);
+            fix(&mut bytes[..128]);
+            assert_eq!(Edid::parse(&bytes).unwrap().product_name(), expected);
+        }
     }
 
     #[test]
