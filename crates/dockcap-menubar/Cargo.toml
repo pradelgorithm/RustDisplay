@@ -1,6 +1,6 @@
 [package]
 name = "dockcap-menubar"
-version = "0.2.0"
+version.workspace = true
 description = "Native Rust macOS menu-bar controller for RustDisplay"
 edition.workspace = true
 rust-version.workspace = true

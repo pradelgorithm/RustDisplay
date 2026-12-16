@@ -20,7 +20,7 @@ MIN_OS="${MIN_MACOS:-13.0}"
 SIGN_IDENTITY="${SIGN_IDENTITY:--}"
 INSTALLER_IDENTITY="${INSTALLER_IDENTITY:-}"
 NOTARY_PROFILE="${NOTARY_PROFILE:-}"
-VERSION="$(awk -F'"' '/^version *=/{print $2; exit}' crates/dockcap-menubar/Cargo.toml)"
+VERSION="$(awk -F'"' '/^version *=/{print $2; exit}' Cargo.toml)"
 export MACOSX_DEPLOYMENT_TARGET="$MIN_OS"
 # Keep extended attributes out of the archives as AppleDouble ("._*") files.
 export COPYFILE_DISABLE=1
@@ -136,4 +136,4 @@ fi
 rm -rf "$DIST/dmgroot"
 echo
 echo "built $APP_NAME $VERSION ($(IFS=,; echo "${targets[*]}")), signing identity: $SIGN_IDENTITY"
-( cd "$DIST" && shasum -a 256 "RustDisplay-$VERSION.dmg" "RustDisplay-$VERSION.pkg" )
+( cd "$DIST" && shasum -a 256 "RustDisplay-$VERSION.dmg" "RustDisplay-$VERSION.pkg" | tee SHA256SUMS )

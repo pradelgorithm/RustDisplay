@@ -1,6 +1,6 @@
 [package]
 name = "dockcap"
-version = "0.2.0"
+version.workspace = true
 description = "Multi-display discovery and ScreenCaptureKit capture with a pluggable frame sink"
 edition.workspace = true
 rust-version.workspace = true

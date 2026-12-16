@@ -1,6 +1,6 @@
 [package]
 name = "dockcap-lab"
-version = "0.2.0"
+version.workspace = true
 description = "Codec and allocation experiments plus read-only live performance measurements"
 edition.workspace = true
 rust-version.workspace = true

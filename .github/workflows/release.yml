@@ -1,0 +1,119 @@
+name: macOS release
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    name: Release metadata
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.validate.outputs.version }}
+      release: ${{ steps.validate.outputs.release }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check version and extract changelog
+        id: validate
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before || github.sha }}
+        run: python3 scripts/release.py --check "$BASE" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'push' && steps.validate.outputs.release != ''
+        with:
+          name: notes
+          path: release-notes.md
+          retention-days: 3
+
+  package:
+    name: macOS installers
+    needs: version
+    runs-on: macos-latest
+    timeout-minutes: 40
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build Apple silicon packages
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          command -v rsvg-convert || brew install librsvg
+          ./scripts/package-macos.sh
+      - name: Verify checksums, image and installed payload
+        working-directory: dist
+        run: |
+          shasum -a 256 -c SHA256SUMS
+          hdiutil verify "RustDisplay-$VERSION.dmg"
+          pkgutil --expand-full "RustDisplay-$VERSION.pkg" "$RUNNER_TEMP/expanded"
+          app=$(find "$RUNNER_TEMP/expanded" -name RustDisplay.app -type d -print -quit)
+          codesign --verify --deep --strict "$app"
+          test "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" = "$VERSION"
+          for exe in RustDisplay RustDisplay-USB RustDisplay-GUI; do
+            lipo "$app/Contents/MacOS/$exe" -verify_arch arm64
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'push' && needs.version.outputs.release != ''
+        with:
+          name: installers
+          path: |
+            dist/*.dmg
+            dist/*.pkg
+            dist/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 3
+
+  publish:
+    name: Attest and publish
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.version.outputs.release != ''
+    needs: [version, package]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      VERSION: ${{ needs.version.outputs.release }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: installers
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: notes
+      - name: Check exact release assets
+        run: |
+          sha256sum "RustDisplay-$VERSION.dmg" "RustDisplay-$VERSION.pkg" | diff - SHA256SUMS
+          test -s release-notes.md
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        id: attest
+        with:
+          subject-path: |
+            RustDisplay-*.dmg
+            RustDisplay-*.pkg
+            SHA256SUMS
+          create-storage-record: false
+      - name: Publish only after all assets upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+        run: |
+          cp "$BUNDLE" provenance.jsonl
+          gh release create "v$VERSION" --target "$GITHUB_SHA" --draft \
+            --title "RustDisplay $VERSION" --notes-file release-notes.md \
+            "RustDisplay-$VERSION.dmg" "RustDisplay-$VERSION.pkg" SHA256SUMS provenance.jsonl
+          gh release edit "v$VERSION" --draft=false --latest

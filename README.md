@@ -9,12 +9,12 @@ creates an extended desktop, captures it with ScreenCaptureKit and streams it to
 a compatible DisplayLink dock. The driver, codecs, lifecycle management and
 native AppKit menu bar are written in Rust using bindings to macOS APIs.
 
-[Download v0.2.0](https://github.com/pradelgorithm/RustDisplay/releases/tag/v0.2.0) · [Changelog](CHANGELOG.md) · [Getting started](docs/usage.md) ·
+[Latest download](https://github.com/pradelgorithm/RustDisplay/releases/latest) · [Changelog](CHANGELOG.md) · [Getting started](docs/usage.md) ·
 [Architecture](docs/architecture.md) · [Contributing](CONTRIBUTING.md)
 
 ## Install on macOS
 
-The v0.2.0 download targets Apple silicon and macOS 13 or later. The app uses
+The packaged download targets Apple silicon and macOS 13 or later. The app uses
 an ad hoc signature. The installer is unsigned and the release is unnotarized.
 Gatekeeper may block downloaded builds. You can also [build from source](#build-and-run).
 
