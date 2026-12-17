@@ -83,31 +83,34 @@ The wider codebooks found during analysis remain research candidates.
 
 ## Performance
 
-### RustDisplay vs. Synaptics DisplayLink Manager
+### RustDisplay, Synaptics and LinkLite
 
-[![1080p60 motion. RustDisplay and Synaptics DisplayLink Manager used 33.56% and 8.98% of one CPU core respectively. Peak physical footprints were 38.58 and 224.03 MiB. Peak resident memory was 121.75 and 118.28 MiB.](assets/bench/1080p60-motion.svg)](docs/benchmarks.md#matched-1080p60-motion)
+[![Median of three motion runs on the same Dell dock. RustDisplay used 138.98% of one core. Its peak footprint was 70.69 MiB and peak resident memory was 189.91 MiB. Synaptics DisplayLink Manager used 20.44% of one core. Its peak footprint was 352.66 MiB and peak resident memory was 172.94 MiB. LinkLite used 147.82% of one core. Its peak footprint was 126.33 MiB and peak resident memory was 201.36 MiB.](assets/bench/4k60-hidpi.svg)](docs/benchmarks.md#matched-4k60-hidpi-motion)
 
-On the same Mac, Dell dock and Gigabyte M28U, **Synaptics used less CPU**
-and **RustDisplay had a smaller physical footprint**. Peak resident memory
-was similar. The test app painted about 60 times per second with RustDisplay
-and 49 with Synaptics. We did not measure the panel’s frame rate, GPU load
-or total energy use.
+We tested RustDisplay, Synaptics DisplayLink Manager and
+[LinkLite](https://github.com/matthewrball/linklite) on the same Mac, Dell
+dock and Gigabyte M28U. Each used a 1920×1080 desktop backed by
+3840×2160 pixels at 60 Hz.
+Synaptics used the least CPU. RustDisplay had the smallest peak physical
+footprint. Test app paint rates varied, and we did not measure the panel’s
+frame rate, GPU load or total energy use.
 
-[Six runs and test conditions](docs/benchmarks.md#matched-1080p60-motion) ·
-[Anonymized counters](docs/bench/1080p60-motion.csv) ·
-[Encoder benchmarks](docs/encoder-performance.md) ·
-[Memory limits](docs/memory-lifecycle.md)
+[All nine 4K runs](docs/benchmarks.md#matched-4k60-hidpi-motion) ·
+[Anonymized counters](docs/bench/4k60-hidpi.csv) ·
+[Encoder benchmarks](docs/encoder-performance.md)
+
+**Using Efficiency?** The [1080p60 comparison](docs/benchmarks.md#matched-1080p60-motion)
+uses one pixel per point. Median CPU use was 33.56% of one core for RustDisplay
+and 8.98% for Synaptics. LinkLite chose 4K on this panel,
+so it only appears in the 4K comparison.
 
 ## Other Mac display options
 
-Three independent projects also target DisplayLink hardware. We have no
-measurements for them on this Dell dock.
-
-| Project | Published evidence | Why it stays out of the chart |
-| --- | --- | --- |
-| [LinkLite](https://github.com/matthewrball/linklite#compatibility) | [Two 4K displays](https://github.com/matthewrball/linklite/blob/main/docs/BENCHMARK.md) on a different dock | Its authors list Dell DL-6xxx docks as uncertified. |
-| [Oizys](https://github.com/MenuuTUX/Oizys) | [Two 1080p60 displays](https://github.com/MenuuTUX/Oizys/blob/main/Documentation/Performance-2026-08-30.md) connected by HDMI to an ACASIS DS-0602 | The adapter, Mac and number of USB-driven displays differ. |
-| [Neolink](https://github.com/GrowlyX/neolink) | Display arrangement, virtual screens and experimental USB transport | Its authors report that the transport still needs hardware validation. |
+We also [tested two more drivers](docs/benchmarks.md#additional-compatibility-tests)
+on this dock. [Oizys](https://github.com/MenuuTUX/Oizys) recognized the
+adapter but lacked a matching device profile. [Neolink](https://github.com/GrowlyX/neolink)
+opened the USB interface but timed out reading the monitor. Neither produced
+a desktop we could measure.
 
 The five options below change the adapter, display or connection. Their
 results belong in separate hardware tests. The [recorder](docs/benchmarks.md#read-only-rust-recorder)

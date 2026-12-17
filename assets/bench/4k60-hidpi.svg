@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="614" viewBox="0 0 920 614" role="img" aria-labelledby="title desc">
+  <title id="title">Three macOS USB display drivers at 4K60 · December 16, 2026</title>
+  <desc id="desc">Median of three motion runs on the same Dell dock. RustDisplay used 138.98% of one core. Its peak footprint was 70.69 MiB and peak resident memory was 189.91 MiB. Synaptics DisplayLink Manager used 20.44% of one core. Its peak footprint was 352.66 MiB and peak resident memory was 172.94 MiB. LinkLite used 147.82% of one core. Its peak footprint was 126.33 MiB and peak resident memory was 201.36 MiB.</desc>
+  <rect width="920" height="614" fill="#101820" rx="22"/>
+  <g font-family="Helvetica, Arial, sans-serif" fill="#F3F5F7">
+    <g transform="translate(34 25)" stroke-width="2.5" fill="#101820">
+      <rect x="0" y="0" width="23" height="16" rx="2.5" stroke="#F3F5F7"/>
+      <rect x="10" y="7" width="23" height="16" rx="2.5" stroke="#E8875B"/>
+    </g>
+    <text x="82" y="43" font-size="16" letter-spacing="2" font-weight="bold" fill="#E8875B">RUSTDISPLAY BENCH</text>
+    <text x="884" y="43" font-size="17" text-anchor="end" fill="#BAC5CF">16 Dec 2026   /   macOS</text>
+    <text x="34" y="94" font-size="34" font-weight="bold" letter-spacing="-0.8">4K60 motion on a Gigabyte M28U</text>
+    <rect x="34" y="118" width="14" height="14" fill="#E8875B" rx="3"/>
+    <text x="58" y="131" font-size="19" font-weight="bold">RustDisplay</text>
+    <rect x="272" y="118" width="14" height="14" fill="#7BDBC5" rx="3"/>
+    <text x="296" y="131" font-size="19" font-weight="bold">Synaptics DisplayLink Manager</text>
+    <rect x="698" y="118" width="14" height="14" fill="#B6B5FF" rx="3"/>
+    <text x="722" y="131" font-size="19" font-weight="bold">LinkLite</text>
+    <path d="M34 153H886" stroke="#32414C"/>
+    <text x="34" y="205" font-size="21" font-weight="bold">Average CPU</text>
+    <text x="34" y="230" fill="#BAC5CF" font-size="16">100% = one logical core</text>
+    <rect x="260" y="172" width="480" height="18" rx="4" fill="#22303B"/>
+    <rect x="260" y="172" width="416.953" height="18" rx="4" fill="#E8875B"/>
+    <text x="884" y="188" text-anchor="end" font-size="20" font-weight="bold" fill="#E8875B">138.98%</text>
+    <rect x="260" y="202" width="480" height="18" rx="4" fill="#22303B"/>
+    <rect x="260" y="202" width="61.313" height="18" rx="4" fill="#7BDBC5"/>
+    <text x="884" y="218" text-anchor="end" font-size="20" font-weight="bold" fill="#7BDBC5">20.44%</text>
+    <rect x="260" y="232" width="480" height="18" rx="4" fill="#22303B"/>
+    <rect x="260" y="232" width="443.450" height="18" rx="4" fill="#B6B5FF"/>
+    <text x="884" y="248" text-anchor="end" font-size="20" font-weight="bold" fill="#B6B5FF">147.82%</text>
+    <path d="M34 269H886" stroke="#32414C"/>
+    <text x="34" y="321" font-size="21" font-weight="bold">Peak footprint</text>
+    <text x="34" y="346" fill="#BAC5CF" font-size="16">macOS physical footprint</text>
+    <rect x="260" y="288" width="480" height="18" rx="4" fill="#22303B"/>
+    <rect x="260" y="288" width="84.827" height="18" rx="4" fill="#E8875B"/>
+    <text x="884" y="304" text-anchor="end" font-size="20" font-weight="bold" fill="#E8875B">70.69 MiB</text>
+    <rect x="260" y="318" width="480" height="18" rx="4" fill="#22303B"/>
+    <rect x="260" y="318" width="423.190" height="18" rx="4" fill="#7BDBC5"/>
+    <text x="884" y="334" text-anchor="end" font-size="20" font-weight="bold" fill="#7BDBC5">352.66 MiB</text>
+    <rect x="260" y="348" width="480" height="18" rx="4" fill="#22303B"/>
+    <rect x="260" y="348" width="151.595" height="18" rx="4" fill="#B6B5FF"/>
+    <text x="884" y="364" text-anchor="end" font-size="20" font-weight="bold" fill="#B6B5FF">126.33 MiB</text>
+    <path d="M34 385H886" stroke="#32414C"/>
+    <text x="34" y="437" font-size="21" font-weight="bold">Peak RSS</text>
+    <text x="34" y="462" fill="#BAC5CF" font-size="16">Resident memory</text>
+    <rect x="260" y="404" width="480" height="18" rx="4" fill="#22303B"/>
+    <rect x="260" y="404" width="364.620" height="18" rx="4" fill="#E8875B"/>
+    <text x="884" y="420" text-anchor="end" font-size="20" font-weight="bold" fill="#E8875B">189.91 MiB</text>
+    <rect x="260" y="434" width="480" height="18" rx="4" fill="#22303B"/>
+    <rect x="260" y="434" width="332.040" height="18" rx="4" fill="#7BDBC5"/>
+    <text x="884" y="450" text-anchor="end" font-size="20" font-weight="bold" fill="#7BDBC5">172.94 MiB</text>
+    <rect x="260" y="464" width="480" height="18" rx="4" fill="#22303B"/>
+    <rect x="260" y="464" width="386.610" height="18" rx="4" fill="#B6B5FF"/>
+    <text x="884" y="480" text-anchor="end" font-size="20" font-weight="bold" fill="#B6B5FF">201.36 MiB</text>
+    <path d="M34 501H886" stroke="#32414C"/>
+    <text x="34" y="533" font-size="17">Three 60-second runs per driver · 1920 × 1080 desktop at 2× · Same Mac and Dell dock</text>
+    <text x="34" y="560" font-size="16" fill="#BAC5CF">Test app paints/s in chart order · 58.8 / 62.2 / 59.9 · Physical frame rate unmeasured</text>
+    <text x="34" y="586" font-size="16" fill="#BAC5CF">Medians for selected user processes. Excludes WindowServer, the test app and the privileged helper.</text>
+  </g>
+</svg>
