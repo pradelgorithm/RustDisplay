@@ -85,39 +85,18 @@ The wider codebooks found during analysis remain research candidates.
 
 ### RustDisplay vs. Synaptics DisplayLink Manager
 
-[![1080p60 motion. RustDisplay CPU fell from 47.89% to 33.56%. DisplayLink Manager used 8.98%.](assets/bench/1080p60-motion.svg)](docs/benchmarks.md#matched-1080p60-motion)
+[![1080p60 motion. RustDisplay and Synaptics DisplayLink Manager used 33.56% and 8.98% of one CPU core respectively. Peak physical footprints were 38.58 and 224.03 MiB. Peak resident memory was 121.75 and 118.28 MiB.](assets/bench/1080p60-motion.svg)](docs/benchmarks.md#matched-1080p60-motion)
 
-On the same Mac, Dell dock and Gigabyte M28U, the new encoder reduced
-RustDisplay’s median CPU use by **30%**. The test app painted about 60 times
-per second with the new encoder, 60 with the previous build and 49 with Synaptics.
+On the same Mac, Dell dock and Gigabyte M28U, **Synaptics used less CPU**
+and **RustDisplay had a smaller physical footprint**. Peak resident memory
+was similar. The test app painted about 60 times per second with RustDisplay
+and 49 with Synaptics. We did not measure the panel’s frame rate, GPU load
+or total energy use.
 
-RustDisplay still used **3.7× the CPU** of DisplayLink Manager and had
-an **83% smaller sampled peak footprint** in this test. RustDisplay’s peak
-resident memory rose from 86 to 122 MiB while its footprint stayed near
-39 MiB. The optimized build ran last. We did not measure physical frame
-rate, GPU load or whole-system energy.
-
-[All nine runs and exclusions](docs/benchmarks.md#matched-1080p60-motion) ·
+[Six runs and test conditions](docs/benchmarks.md#matched-1080p60-motion) ·
 [Anonymized counters](docs/bench/1080p60-motion.csv) ·
-[Earlier 4K test](docs/benchmarks.md#first-matched-input-tv-only-observation--2026-10-16)
-
-### Encoder performance
-
-When macOS cannot identify changed areas reliably, the encoder checks every
-pixel. On a synthetic 4K desktop with a moving stripe, reading those pixels in
-screen order cut median process CPU time by **44–47%**. The benchmark used
-about 4–6 MiB more peak RSS. See [full-scan results](docs/encoder-performance.md#row-major-comparisons).
-
-On a synthetic 4K desktop with a moving 64-pixel stripe, median preparation
-time fell from **3.04 to 0.38 ms** with Balanced and **2.95 to 0.40 ms** with
-Chroma Detail. All 350 updates in the verification run matched full-scan
-output byte for byte. These offline tests use generated change reports.
-Full-screen motion showed no consistent improvement.
-
-An earlier live 4K60 video run averaged **59.4 USB-acknowledged updates/s**
-over 60 seconds. USB completion cannot establish how many unique frames the
-panel displayed. See [benchmarks and caveats](docs/encoder-performance.md)
-and [memory limits](docs/memory-lifecycle.md).
+[Encoder benchmarks](docs/encoder-performance.md) ·
+[Memory limits](docs/memory-lifecycle.md)
 
 ## Other Mac display options
 

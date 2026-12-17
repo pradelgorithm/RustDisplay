@@ -1,7 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="920" height="615" viewBox="0 0 920 615" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="516" viewBox="0 0 920 516" role="img" aria-labelledby="title desc">
   <title id="title">RustDisplay and Synaptics at 1080p60 · December 16, 2026</title>
-  <desc id="desc">Median of three motion runs per build. CPU was 33.56% with the new encoder, 47.89% with the previous encoder and 8.98% with DisplayLink Manager. Selected user processes only. The new encoder ran last.</desc>
-  <rect width="920" height="615" fill="#101820" rx="22"/>
+  <desc id="desc">RustDisplay and Synaptics DisplayLink Manager respectively used 33.56% and 8.98% of one core. Peak physical footprints were 38.58 and 224.03 MiB. Peak resident memory was 121.75 and 118.28 MiB. Medians of three runs per driver.</desc>
+  <rect width="920" height="516" fill="#101820" rx="22"/>
   <g font-family="Helvetica, Arial, sans-serif" fill="#F3F5F7">
     <g transform="translate(34 25)" stroke-width="2.5" fill="#101820">
       <rect x="0" y="0" width="23" height="16" rx="2.5" stroke="#F3F5F7"/>
@@ -10,51 +10,40 @@
     <text x="82" y="43" font-size="16" letter-spacing="2" font-weight="bold" fill="#E8875B">RUSTDISPLAY BENCH</text>
     <text x="884" y="43" font-size="17" text-anchor="end" fill="#BAC5CF">16 Dec 2026   /   macOS</text>
     <text x="34" y="94" font-size="34" font-weight="bold" letter-spacing="-0.8">1080p60 motion on a Gigabyte M28U</text>
-    <rect x="35" y="118" width="13" height="13" fill="#E8875B" rx="3"/>
-    <text x="57" y="131" font-size="17">RustDisplay · e1ab4d7</text>
-    <rect x="304" y="118" width="13" height="13" fill="#93AEC0" rx="3"/>
-    <text x="326" y="131" font-size="17">RustDisplay · 1d03611</text>
-    <rect x="551" y="118" width="13" height="13" fill="#7BDBC5" rx="3"/>
-    <text x="573" y="131" font-size="17">Synaptics DisplayLink Manager 18.0.13</text>
+    <rect x="35" y="118" width="14" height="14" fill="#E8875B" rx="3"/>
+    <text x="59" y="131" font-size="19" font-weight="bold">RustDisplay</text>
+    <rect x="290" y="118" width="14" height="14" fill="#7BDBC5" rx="3"/>
+    <text x="314" y="131" font-size="19" font-weight="bold">Synaptics DisplayLink Manager</text>
     <path d="M34 153H886" stroke="#32414C"/>
-    <text x="34" y="206" font-size="21" font-weight="bold">Average CPU</text>
-    <text x="34" y="232" fill="#BAC5CF" font-size="16">100% = one logical core</text>
-    <rect x="260" y="175" width="480" height="16" rx="4" fill="#22303B"/>
-    <rect x="260" y="175" width="292.849" height="16" rx="4" fill="#E8875B"/>
-    <text x="884" y="190" text-anchor="end" font-size="19" font-weight="bold" fill="#E8875B">33.56%</text>
-    <rect x="260" y="204" width="480" height="16" rx="4" fill="#22303B"/>
-    <rect x="260" y="204" width="417.993" height="16" rx="4" fill="#93AEC0"/>
-    <text x="884" y="219" text-anchor="end" font-size="19" font-weight="bold" fill="#93AEC0">47.89%</text>
-    <rect x="260" y="233" width="480" height="16" rx="4" fill="#22303B"/>
-    <rect x="260" y="233" width="78.391" height="16" rx="4" fill="#7BDBC5"/>
-    <text x="884" y="248" text-anchor="end" font-size="19" font-weight="bold" fill="#7BDBC5">8.98%</text>
-    <path d="M34 271H886" stroke="#32414C"/>
-    <text x="34" y="324" font-size="21" font-weight="bold">Peak footprint</text>
-    <text x="34" y="350" fill="#BAC5CF" font-size="16">macOS physical footprint</text>
-    <rect x="260" y="293" width="480" height="16" rx="4" fill="#22303B"/>
-    <rect x="260" y="293" width="71.224" height="16" rx="4" fill="#E8875B"/>
-    <text x="884" y="308" text-anchor="end" font-size="19" font-weight="bold" fill="#E8875B">38.58 MiB</text>
-    <rect x="260" y="322" width="480" height="16" rx="4" fill="#22303B"/>
-    <rect x="260" y="322" width="71.542" height="16" rx="4" fill="#93AEC0"/>
-    <text x="884" y="337" text-anchor="end" font-size="19" font-weight="bold" fill="#93AEC0">38.75 MiB</text>
-    <rect x="260" y="351" width="480" height="16" rx="4" fill="#22303B"/>
-    <rect x="260" y="351" width="413.600" height="16" rx="4" fill="#7BDBC5"/>
-    <text x="884" y="366" text-anchor="end" font-size="19" font-weight="bold" fill="#7BDBC5">224.03 MiB</text>
-    <path d="M34 389H886" stroke="#32414C"/>
-    <text x="34" y="442" font-size="21" font-weight="bold">Peak RSS</text>
-    <text x="34" y="468" fill="#BAC5CF" font-size="16">Resident memory</text>
-    <rect x="260" y="411" width="480" height="16" rx="4" fill="#22303B"/>
-    <rect x="260" y="411" width="365.250" height="16" rx="4" fill="#E8875B"/>
-    <text x="884" y="426" text-anchor="end" font-size="19" font-weight="bold" fill="#E8875B">121.75 MiB</text>
-    <rect x="260" y="440" width="480" height="16" rx="4" fill="#22303B"/>
-    <rect x="260" y="440" width="258.844" height="16" rx="4" fill="#93AEC0"/>
-    <text x="884" y="455" text-anchor="end" font-size="19" font-weight="bold" fill="#93AEC0">86.28 MiB</text>
-    <rect x="260" y="469" width="480" height="16" rx="4" fill="#22303B"/>
-    <rect x="260" y="469" width="354.844" height="16" rx="4" fill="#7BDBC5"/>
-    <text x="884" y="484" text-anchor="end" font-size="19" font-weight="bold" fill="#7BDBC5">118.28 MiB</text>
-    <path d="M34 507H886" stroke="#32414C"/>
-    <text x="34" y="539" font-size="17">Three 60-second runs per build · Medians of selected user processes · New encoder tested last</text>
-    <text x="34" y="565" font-size="16" fill="#BAC5CF">Test app paints/s in chart order · 60.0 / 60.0 / 49.1 · Physical frame rate unmeasured</text>
-    <text x="34" y="590" font-size="16" fill="#BAC5CF">Sampled memory peaks. Excludes WindowServer, the renderer and the privileged helper.</text>
+    <text x="34" y="192" font-size="21" font-weight="bold">Average CPU</text>
+    <text x="34" y="216" fill="#BAC5CF" font-size="16">100% = one logical core</text>
+    <rect x="260" y="172" width="480" height="18" rx="4" fill="#22303B"/>
+    <rect x="260" y="172" width="402.667" height="18" rx="4" fill="#E8875B"/>
+    <text x="884" y="188" text-anchor="end" font-size="20" font-weight="bold" fill="#E8875B">33.56%</text>
+    <rect x="260" y="203" width="480" height="18" rx="4" fill="#22303B"/>
+    <rect x="260" y="203" width="107.787" height="18" rx="4" fill="#7BDBC5"/>
+    <text x="884" y="219" text-anchor="end" font-size="20" font-weight="bold" fill="#7BDBC5">8.98%</text>
+    <path d="M34 241H886" stroke="#32414C"/>
+    <text x="34" y="280" font-size="21" font-weight="bold">Peak footprint</text>
+    <text x="34" y="304" fill="#BAC5CF" font-size="16">macOS physical footprint</text>
+    <rect x="260" y="260" width="480" height="18" rx="4" fill="#22303B"/>
+    <rect x="260" y="260" width="72.337" height="18" rx="4" fill="#E8875B"/>
+    <text x="884" y="276" text-anchor="end" font-size="20" font-weight="bold" fill="#E8875B">38.58 MiB</text>
+    <rect x="260" y="291" width="480" height="18" rx="4" fill="#22303B"/>
+    <rect x="260" y="291" width="420.063" height="18" rx="4" fill="#7BDBC5"/>
+    <text x="884" y="307" text-anchor="end" font-size="20" font-weight="bold" fill="#7BDBC5">224.03 MiB</text>
+    <path d="M34 329H886" stroke="#32414C"/>
+    <text x="34" y="368" font-size="21" font-weight="bold">Peak RSS</text>
+    <text x="34" y="392" fill="#BAC5CF" font-size="16">Resident memory</text>
+    <rect x="260" y="348" width="480" height="18" rx="4" fill="#22303B"/>
+    <rect x="260" y="348" width="405.833" height="18" rx="4" fill="#E8875B"/>
+    <text x="884" y="364" text-anchor="end" font-size="20" font-weight="bold" fill="#E8875B">121.75 MiB</text>
+    <rect x="260" y="379" width="480" height="18" rx="4" fill="#22303B"/>
+    <rect x="260" y="379" width="394.271" height="18" rx="4" fill="#7BDBC5"/>
+    <text x="884" y="395" text-anchor="end" font-size="20" font-weight="bold" fill="#7BDBC5">118.28 MiB</text>
+    <path d="M34 417H886" stroke="#32414C"/>
+    <text x="34" y="447" font-size="17">Medians of three 60-second runs per driver · Same Mac, Dell dock and three-screen layout</text>
+    <text x="34" y="471" font-size="16" fill="#BAC5CF">Test app paints/s · RustDisplay 60.0 · Synaptics 49.1 · Physical frame rate unmeasured</text>
+    <text x="34" y="494" font-size="16" fill="#BAC5CF">Selected user processes only. Excludes WindowServer, the test app and the privileged helper.</text>
   </g>
 </svg>
