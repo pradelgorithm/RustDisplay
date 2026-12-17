@@ -14,7 +14,8 @@ are accessed through Rust bindings; codec and protocol logic are Rust.
 | --- | --- |
 | Display discovery, capture, preview and diagnostics | Implemented; identity and unknown metadata remain explicit |
 | Native DisplayLink authentication, downstream EDID and Ridge video | Desktop output confirmed on one Dell Universal Hybrid dock and Gigabyte M28U |
-| 4K60 | Preferred tested setup: user confirms clearly sharper image and acceptable motion; no sustained 60-unique-frame guarantee |
+| 1080p60 | First choice on compatible 16:9 displays. Capture and transport use 1920×1080 at one pixel per point. |
+| 4K60 | User confirms clearly sharper image and acceptable motion; no sustained 60-unique-frame guarantee |
 | 1440p120 | User-confirmed clean, smooth desktop and video after pacing changes; no guarantee of 120 unique frames per second |
 | Comfortable HiDPI desktop | Supported independently of physical transport size; scaling can reduce detail |
 | Saved monitor arrangement | Exact-topology identity matching, atomic storage and backups |
@@ -142,7 +143,7 @@ cargo run --release -p dockcap-cli -- displaylink drive REGISTRY_ID auto --secon
 ```
 
 This creates a real virtual display and programs the dock. Press Enter to
-stop. Use `--preset smooth` to favor motion. For manual control, omit
+stop. Use `--preset smooth` to favor motion or `--preset efficiency` for 1080p60. For manual control, omit
 `--preset` and choose the timing, scaling and capture rate explicitly, for
 example `--refresh 120 --fps 120 --hidpi-width 2304` on the tested M28U.
 The CLI rejects a preset combined with a manual mode offset, refresh rate,
@@ -157,13 +158,28 @@ changed-region delivery and the experimental `chroma-detail` profile.
 
 | Menu choice | How the driver selects the timing |
 | --- | --- |
+| Automatic · Prefer 1080p60 | Default for new menu installs. Use Efficiency when advertised on a 16:9 display, otherwise Quality. |
 | Quality · Prefer resolution | Favor a preferred desktop resolution with a refresh rate near 60 Hz. Capture is capped at 60 fps. |
 | Smooth · Prefer refresh rate | Favor higher refresh up to 120 Hz while preserving aspect ratio. Break ties in favor of more pixels. Capture is capped at 120 fps. |
+| Efficiency · 1080p at 60 Hz | Use 1920×1080, one desktop point per pixel, with 60 Hz output and capture. |
 
-Both presets require supported detailed timings in the monitor's EDID.
+Existing presets and favorites are retained. Use `--preset auto` to apply the
+same selection in the standalone driver. When a panel has only the supported
+1080p60 video code and no usable detailed timings, Automatic can still use it.
+
+Efficiency requires an advertised progressive 1080p60 detailed timing or CTA
+video code 16. Desktop Size is disabled in Efficiency and for Automatic at 1920×1080. Saved HiDPI
+preferences remain available when you switch back. If the panel lacks this
+mode, choose Quality or Smooth. The monitor scales the 1080p signal to its
+physical pixels. Choosing a 1920×1080 HiDPI workspace under Quality still sends
+a 4K signal on the M28U. Choose it for sharper text at the cost of a larger
+backing buffer. The driver captures 8-bit BGRA. HDR metadata and output
+through the dock have yet to be verified, so the menu offers no HDR switch.
+
+Quality and Smooth require supported detailed timings in the monitor's EDID.
 Rates of at least 50 Hz take priority over cinema timings. If the only
 usable timing is 75 Hz, both presets use that timing. Capture never exceeds
-the rounded output rate. With Automatic selected, both presets preserve the 2304×1296 HiDPI workspace
+the rounded output rate. With Desktop Size set to Automatic, both presets preserve the 2304×1296 HiDPI workspace
 on the tested 4K M28U. Lower-resolution panels normally use native points.
 A high-resolution panel uses scaled points only when the aspect ratio,
 selected timing and backing memory budget allow it.
@@ -177,6 +193,7 @@ briefly reconnects the virtual display.
 
 | M28U preset | Output | Available HiDPI desktops | Native |
 | --- | --- | --- | --- |
+| Efficiency | 1080p at 60 Hz | None | 1920×1080 |
 | Quality | 4K at 60 Hz | 1920×1080, 2304×1296, 2560×1440, 3008×1692 | 3840×2160 |
 | Smooth | 1440p at 120 Hz | 1600×900, 1920×1080, 2304×1296 | 2560×1440 |
 

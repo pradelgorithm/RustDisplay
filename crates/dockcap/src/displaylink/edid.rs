@@ -141,6 +141,71 @@ impl<'a> Edid<'a> {
         })
     }
 
+    /// Recheck the entire advertised timing immediately before programming
+    /// this connector. A resolution match alone does not establish support.
+    pub(crate) fn supports_timing(&self, timing: Timing) -> bool {
+        !self.is_bridge_placeholder()
+            && (self.cta_1080p60() == Some(timing)
+                || self
+                    .detailed_timings()
+                    .iter()
+                    .any(|entry| entry.result.as_ref().is_ok_and(|t| *t == timing)))
+    }
+
+    pub(super) fn cta_1080p60(&self) -> Option<Timing> {
+        if !self.advertises_1080p60() {
+            return None;
+        }
+        // CTA VIC 16, progressive 16:9, positive sync on both axes.
+        use super::mode::Axis;
+        Timing::new(
+            14850,
+            Axis {
+                active: 1920,
+                blank: 280,
+                front_porch: 88,
+                sync_width: 44,
+            },
+            Axis {
+                active: 1080,
+                blank: 45,
+                front_porch: 4,
+                sync_width: 5,
+            },
+            true,
+            true,
+        )
+        .ok()
+    }
+
+    /// CTA-861 Video Data Block only. A native bit is valid for VIC 16.
+    /// Ignore vendor payloads, YCbCr 4:2:0-only lists and malformed blocks.
+    fn advertises_1080p60(&self) -> bool {
+        let bytes = self.bytes();
+        if bytes[18] != 1 || bytes[19] > 4 {
+            return false;
+        }
+        bytes[128..].chunks_exact(128).any(|block| {
+            if block[0] != 2 || block[1] != 3 || !(4..=127).contains(&block[2]) {
+                return false;
+            }
+            let mut data = &block[4..usize::from(block[2])];
+            let mut found = false;
+            while let Some((&tag, rest)) = data.split_first() {
+                let len = usize::from(tag & 31);
+                if len > rest.len() {
+                    return false;
+                }
+                let (payload, remaining) = rest.split_at(len);
+                if tag >> 5 == 2 {
+                    found |= payload.iter().any(|&v| matches!(v, 16 | 144));
+                }
+                data = remaining;
+            }
+            found
+        })
+    }
+
     /// Base/CTA DTDs and DisplayID 1.2 type-I explicit timings. Standard,
     /// established and CTA short descriptors are not synthesized into timings.
     /// Unsupported encodings and malformed sections remain positioned issues.
@@ -294,6 +359,43 @@ mod tests {
             fix(block);
         }
         bytes
+    }
+
+    #[test]
+    fn efficiency_requires_a_valid_video_block_or_detailed_timing() {
+        use crate::displaylink::preset::Preset;
+        for (data, supported) in [
+            ([0x41, 16, 0, 0], true),
+            ([0x42, 4, 144, 0], true),
+            ([0x61, 16, 0, 0], false),
+            ([0xe2, 14, 16, 0], false),
+            ([0x41, 16, 0x43, 0], false),
+            ([0x41, 31, 0, 0], false),
+        ] {
+            let mut bytes = sample();
+            bytes[54..72].fill(0);
+            bytes[130] = 8;
+            bytes[132..150].fill(0);
+            bytes[132..136].copy_from_slice(&data);
+            fix(&mut bytes[..128]);
+            fix(&mut bytes[128..256]);
+            let edid = Edid::parse(&bytes).unwrap();
+            let plan = Preset::Efficiency.plan(&edid, 0);
+            assert_eq!(plan.is_some(), supported);
+            assert_eq!(
+                edid.supports_timing(Timing::from_edid_descriptor(&DTD).unwrap()),
+                supported
+            );
+            let mut other_clock = DTD;
+            other_clock[0] += 1;
+            assert!(!edid.supports_timing(Timing::from_edid_descriptor(&other_clock).unwrap()));
+            if let Some(plan) = plan {
+                assert_eq!(plan.timing, Timing::from_edid_descriptor(&DTD).unwrap());
+                assert_eq!((plan.fps, plan.hidpi_width), (60, None));
+            }
+            assert!(Preset::Efficiency.plan(&edid, 2).is_none());
+            assert!(Preset::Quality.plan(&edid, 0).is_none());
+        }
     }
 
     #[test]

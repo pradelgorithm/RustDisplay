@@ -7,7 +7,7 @@ use std::{
     path::PathBuf,
 };
 
-const HELP: &str = "RustDisplay independent benchmark\n\nperformance_bench record --driver rustdisplay|displaylink|native --driver-version VERSION --case CASE --workload WORKLOAD --environment DESCRIPTION --scope DESCRIPTION --transport-mode MODE --display ID --pid PID [--pid PID...] --seconds N [--interval-ms N] --output NEW.json\nperformance_bench summarize RUN.json\nperformance_bench compare A.json B.json\n\nRead-only explicit process selection. No driver switch, monitor rearrangement, or workload generation.\nCPU uses counter deltas; 100%=one core. RSS/footprint sums cover selected PIDs only.\nRecord after warm-up. Use separate runs for the driver, WindowServer, and workload process scopes.\nPhysical FPS, latency, energy and panel fidelity are not measured by this recorder.";
+const HELP: &str = "RustDisplay independent benchmark\n\nperformance_bench record --driver rustdisplay|displaylink|linklite|oizys|neolink|native|instantview|j5create|sidecar|luna --driver-version VERSION --case CASE --workload WORKLOAD --environment DESCRIPTION --scope DESCRIPTION --transport-mode MODE --display ID --pid PID [--pid PID...] --seconds N [--interval-ms N] --output NEW.json\nperformance_bench summarize RUN.json\nperformance_bench compare A.json B.json\n\nRead-only explicit process selection. No driver switch, monitor rearrangement, or workload generation.\nCPU uses counter deltas; 100%=one core. RSS/footprint sums cover selected PIDs only.\nRecord after warm-up. Use separate runs for the driver, WindowServer, and workload process scopes.\nPhysical FPS, latency, energy and panel fidelity are not measured by this recorder.";
 
 #[derive(Debug)]
 struct Args {
@@ -80,10 +80,7 @@ impl Args {
                 return Err(format!("invalid or oversized {key}").into());
             }
         }
-        if !matches!(
-            values["--driver"].as_str(),
-            "rustdisplay" | "displaylink" | "native"
-        ) {
+        if !performance::known_driver(&values["--driver"]) {
             return Err("unknown driver label".into());
         }
         let seconds = values["--seconds"].parse::<u64>()?;

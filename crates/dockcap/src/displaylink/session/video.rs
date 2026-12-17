@@ -177,13 +177,7 @@ impl ControlSession {
             .monitors
             .iter()
             .filter(|m| m.connector == connector)
-            .any(|m| {
-                Edid::parse(&m.edid).is_ok_and(|edid| {
-                    edid.detailed_timings()
-                        .iter()
-                        .any(|entry| entry.result.as_ref().is_ok_and(|t| *t == timing))
-                })
-            });
+            .any(|m| Edid::parse(&m.edid).is_ok_and(|edid| edid.supports_timing(timing)));
         if !advertised {
             return Err(Error::Verify(
                 "timing is not present in this connector's verified EDID",

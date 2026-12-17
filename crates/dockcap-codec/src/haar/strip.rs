@@ -117,11 +117,13 @@ impl<const CAPACITY: usize> BitStream<CAPACITY> {
         }
     }
 
+    #[cfg(test)]
     #[inline]
     fn bit(&mut self, value: bool) {
         self.word(u64::from(value), 1);
     }
 
+    #[cfg(test)]
     #[inline]
     fn field(&mut self, count: u32, terminated: bool, value: u32) {
         let prefix = count + u32::from(terminated);
@@ -151,6 +153,17 @@ impl<const CAPACITY: usize> BitStream<CAPACITY> {
         self.word(u64::from(token.bits), token.count);
     }
 
+    // The three fields are independent. Commit one word per block instead
+    // of three serial accumulator updates (39 extent bits or 60 DC bits).
+    #[inline]
+    fn triple(&mut self, a: Codeword, b: Codeword, c: Codeword) {
+        let ab = a.count + b.count;
+        self.word(
+            u64::from(a.bits) | (u64::from(b.bits) << a.count) | (u64::from(c.bits) << ab),
+            ab + c.count,
+        );
+    }
+
     fn values<const MAXIMUM: u32>(&mut self, coefficients: &[i16]) {
         #[cfg(feature = "experimental-prefix-packing")]
         self.values_prefix::<MAXIMUM>(coefficients);
@@ -167,12 +180,7 @@ impl<const CAPACITY: usize> BitStream<CAPACITY> {
             let first = packed_token::<MAXIMUM>(triple[0]);
             let second = packed_token::<MAXIMUM>(triple[1]);
             let third = packed_token::<MAXIMUM>(triple[2]);
-            self.word(
-                u64::from(first.bits)
-                    | (u64::from(second.bits) << first.count)
-                    | (u64::from(third.bits) << (first.count + second.count)),
-                first.count + second.count + third.count,
-            );
+            self.triple(first, second, third);
         }
         for &last in triples.remainder() {
             self.value(i32::from(last), MAXIMUM);
@@ -217,6 +225,7 @@ impl<const CAPACITY: usize> BitStream<CAPACITY> {
         }
     }
 
+    #[cfg(test)]
     fn chroma_extent(&mut self, last: usize) {
         if last == 0 {
             self.bit(false);
@@ -226,6 +235,7 @@ impl<const CAPACITY: usize> BitStream<CAPACITY> {
         self.field(category, true, (last + 1 - (1 << category)) as u32);
     }
 
+    #[cfg(test)]
     fn luma_extent(&mut self, last: usize) {
         let category = (64 - last).ilog2();
         let residual = if last == 0 {
@@ -243,7 +253,33 @@ struct Codeword {
     count: u32,
 }
 
-// Each AC lane is saturated once before transposition (batch::clamp_ac).
+// Extents depend only on the last nonzero coefficient (0..=63).
+// Chroma counts upward and luma downward. The terminated prefix
+// precedes a bit-reversed residual, just like BitStream::field.
+const fn extents(luma: bool) -> [Codeword; 64] {
+    let mut table = [Codeword { bits: 0, count: 1 }; 64];
+    let mut last = 0;
+    while last < 64 {
+        let distance = if luma { 64 - last } else { last + 1 };
+        let width = (distance as u32).ilog2();
+        let residual = distance as u32 - (1 << width);
+        let payload = if width == 0 {
+            0
+        } else {
+            residual.reverse_bits() >> (32 - width)
+        };
+        table[last] = Codeword {
+            bits: ((1 << width) - 1) | (payload << (width + 1)),
+            count: width * 2 + 1,
+        };
+        last += 1;
+    }
+    table
+}
+static CHROMA_EXTENT: [Codeword; 64] = extents(false);
+static LUMA_EXTENT: [Codeword; 64] = extents(true);
+
+// Profile construction proves every quantized AC lane fits its token.
 // Rate reduction can only shrink magnitudes. Index by the low bits of
 // the signed value, with the negative half in two's complement order.
 const fn packed_codes<const N: usize>(max: u32) -> [u32; N] {
@@ -357,9 +393,7 @@ pub fn encode_solid_strip(
     let luma = g + ((cr + cb) >> 2);
     let mut main = BitStream::<64>::default();
     for _ in 0..16 {
-        main.chroma_extent(0);
-        main.chroma_extent(0);
-        main.luma_extent(0);
+        main.triple(CHROMA_EXTENT[0], CHROMA_EXTENT[0], LUMA_EXTENT[0]);
     }
     let chroma = profile.quantizers(false)[0];
     main.value(chroma.apply(64 * cr), 10);
@@ -432,17 +466,21 @@ fn pack(
 ) -> Result<Strip, Error> {
     let mut main = BitStream::<256>::default();
     for [cr, cb, y] in blocks {
-        main.chroma_extent(cr.last);
-        main.chroma_extent(cb.last);
-        main.luma_extent(y.last);
+        main.triple(
+            CHROMA_EXTENT[cr.last],
+            CHROMA_EXTENT[cb.last],
+            LUMA_EXTENT[y.last],
+        );
     }
     let mut previous = [0; 3];
     for block in blocks {
-        for (plane, prediction) in block.iter().zip(&mut previous) {
-            let dc = i32::from(plane.values[0]);
-            main.value(dc - *prediction, 10);
-            *prediction = dc;
-        }
+        let [a, b, c] = std::array::from_fn(|i| {
+            let dc = i32::from(block[i].values[0]);
+            let token = coefficient_token(dc - previous[i], 10);
+            previous[i] = dc;
+            token
+        });
+        main.triple(a, b, c);
     }
     // Main stream: at most16*(3*13 extent bits +3*20 DC bits) =198bytes.
     // Each AC row: at most8*63*(20+20+18) bits =3654bytes.
@@ -524,6 +562,25 @@ fn assemble(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn extent_tables_match_individual_fields_at_every_bit_offset() {
+        for offset in 0..64 {
+            let mut reference = BitStream::<4096>::default();
+            let mut actual = BitStream::<4096>::default();
+            for _ in 0..offset {
+                actual.bit(true);
+                reference.bit(true);
+            }
+            for i in 0..64 {
+                reference.chroma_extent(i);
+                reference.chroma_extent(63 - i);
+                reference.luma_extent(i);
+                actual.triple(CHROMA_EXTENT[i], CHROMA_EXTENT[63 - i], LUMA_EXTENT[i]);
+            }
+            assert_eq!(reference.finish().unwrap(), actual.finish().unwrap());
+        }
+    }
 
     #[test]
     fn eight_bit_profiles_fit_current_magnitude_limits_without_clipping() {

@@ -1,5 +1,83 @@
 # Encoder profiling and CPU optimization
 
+## 1080p motion
+
+The production damage encoder uses at most three workers for surfaces with up
+to 2,040 tiles, including 1920×1080. Larger frames retain the eight-worker
+limit. A fixed limit for the surface avoids rebuilding the pool when a window
+moves. Three workers spent less CPU time than eight in local full-motion
+tests, with a small increase in elapsed preparation time.
+
+The encoder copies fully changed bands in row order, quantizes eight positions
+at a time and skips transposes when an entire group quantizes to zero.
+Compile-time bounds on every profile replace redundant per-lane clamps. The
+bit writer looks up the 64 possible coefficient extents and writes three
+fields together. The quantization tables and wire format are unchanged.
+
+Seven paired local release runs on Apple silicon, alternating order against
+`3c37750`, with the same gradient fixture added to the baseline harness.
+Values are medians across runs. Process user CPU includes source updates.
+Preparation measures the median elapsed time per frame and excludes capture,
+USB and panel presentation. Noise uses fewer frames because of its size.
+
+| 1080p full motion | Warm frames | User CPU before → after | Median preparation before → after |
+| --- | ---: | ---: | ---: |
+| Gradient | 120 | 0.74 → 0.57 s | 1.119 → 1.457 ms |
+| Desktop | 120 | 0.80 → 0.62 s | 1.029 → 1.591 ms |
+| Noise | 35 | 0.44 → 0.35 s | 2.653 → 3.517 ms |
+
+```sh
+cargo build --release --locked -p dockcap-lab --bin encode_bench
+/usr/bin/time -lp target/release/encode_bench --profile chroma-detail 1920 1080 gradient 120 damage-full-motion
+```
+
+An independent comparison with the previous codec checked 16,384 strips
+across both profiles, including gradients, saturated pixels, sparse changes,
+flat colours and noise. Payloads and pre-reduction lengths matched exactly.
+The workspace tests also exercise short final bands, padded rows, acknowledged
+replays and the eventual idle frame.
+
+## Row-major comparisons
+
+A missing or rejected damage report requires an exact scan. Reading 16 small
+rows for each tile made the encoder jump back and forth across the captured
+image. On large textured surfaces the damage encoder now stores cached pixels
+in row order. It compares up to eight adjacent tiles' rows together, narrowing
+a mismatch to exact 64-pixel spans. This uses byte equality throughout. There
+is no probabilistic hash or reduced audit frequency.
+
+Selection happens on the first input of a new geometry. The surface must be
+borrowed, at least 512 tiles' worth of visible pixels and a multiple of 64
+pixels wide. At least half the sampled top tile rows must vary. Other inputs
+keep the compact tile cache. A partial final band, including 1080p's last
+eight rows, is zero-padded only in storage. The comparison skips source row
+padding. The same memory admission check applies to both layouts.
+
+Local Apple silicon comparison against `7dfefc6`, 2026-12-16. Five pairs per
+profile with alternating execution order. Each process did a cold update
+and 240 warm updates. Median user CPU seconds include the whole process,
+while median warm time covers only CPU preparation. RSS is the median of the
+process peaks. Each column shows the tiled result followed by the row-major
+result.
+
+| Profile | User CPU seconds | Warm median ms | Peak RSS MiB |
+| --- | ---: | ---: | ---: |
+| Balanced | 0.77 → 0.41 | 2.925 → 1.407 | 84.0 → 89.6 |
+| Chroma Detail | 0.77 → 0.43 | 2.927 → 1.470 | 86.4 → 90.4 |
+
+```sh
+cargo build --release --locked -p dockcap-lab --bin encode_bench
+for profile in balanced chroma-detail; do
+  /usr/bin/time -lp target/release/encode_bench --profile "$profile" 3840 2160 desktop 240 damage-moving
+done
+```
+
+This synthetic moving stripe omits capture hints intentionally. Timing
+improvements did not generalize consistently to full motion or workloads with
+reliable sparse hints. The results exclude live macOS capture, USB and panel
+presentation. The differential test in `video/damage.rs` compares actual wire
+bytes between layouts for both profiles, including replays and missed hints.
+
 ## Guarded capture hints and bulk buffer reuse, 2026-12-16
 
 The menu's damage path now forwards frame metadata to the encoder. The

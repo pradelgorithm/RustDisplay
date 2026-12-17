@@ -106,6 +106,7 @@ pub fn image_metrics(input: &[[u8; 4]; 1024], output: &[[u8; 4]; 1024]) -> Error
 pub enum FramePattern {
     Black,
     Desktop,
+    Gradient,
     Noise,
 }
 impl FramePattern {
@@ -113,14 +114,16 @@ impl FramePattern {
         match value {
             "black" => Ok(Self::Black),
             "desktop" => Ok(Self::Desktop),
+            "gradient" => Ok(Self::Gradient),
             "noise" => Ok(Self::Noise),
-            _ => Err("pattern must be black, desktop or noise"),
+            _ => Err("pattern must be black, desktop, gradient or noise"),
         }
     }
     pub fn id(self) -> &'static str {
         match self {
             Self::Black => "black",
             Self::Desktop => "desktop",
+            Self::Gradient => "gradient",
             Self::Noise => "noise",
         }
     }
@@ -149,6 +152,15 @@ pub fn frame_fixture(
         let (x, y) = (index % usize::from(width), index / usize::from(width));
         let rgb = match pattern {
             FramePattern::Black => [0; 3],
+            FramePattern::Gradient => {
+                let horizontal = x * 255 / usize::from(width);
+                let vertical = y * 255 / usize::from(height);
+                [
+                    horizontal as u8,
+                    vertical as u8,
+                    ((horizontal + vertical) / 2) as u8,
+                ]
+            }
             FramePattern::Desktop => {
                 if y % 128 < 24 {
                     [48, 48, 48]

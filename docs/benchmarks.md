@@ -33,8 +33,8 @@ thresholds, instruments or full methodology. Research checked 2026-10-16.
 | Cold start / wake | 5 powered-off dock starts; 10 wake cycles | Recovery time, output and layout | Record power-off time, macOS permissions and login state |
 | Soak | Repeat fixed video/office phases for 4–8 hours | Footprint trend, CPU, failures and end cleanup | Check after warm-up and return-to-idle; growth alone is not a leak diagnosis |
 
-Start with **4K60**, the currently preferred quality setup. Run **1440p120** as a
-separate comparison only if both drivers expose the same mode. Never put a
+Start with **1080p60** at one pixel per point. Test **4K60** and **1440p120** as
+separate comparisons only if both drivers expose the same mode. Never put a
 1440p120 result beside 4K60 and attribute the difference solely to the driver.
 
 ## Fair comparison rules
@@ -69,6 +69,12 @@ cargo build --release -p dockcap-gui --example motion_probe
 target/release/dockcap list
 ```
 
+Use `rustdisplay`, `displaylink`, `linklite`, `oizys` or `neolink` only with the
+corresponding driver on the same dock. For other hardware, record `native`, `instantview`, `j5create`,
+`sidecar` or `luna` and summarize each setup separately. The comparator rejects
+cross-driver comparisons across those hardware paths. A same-dock label still
+requires the operator to confirm the actual connection and mode.
+
 Inspect the current driver/helper PIDs using Activity Monitor or a process list.
 Use fresh IDs, not the examples from an earlier connection. A controlled scene
 can run under either driver:
@@ -89,10 +95,10 @@ After warm-up, record the active driver and all applicable helpers:
 ```sh
 target/release/performance_bench record \
   --driver rustdisplay --driver-version BUILD_OR_BINARY_SHA256 \
-  --case native4k60 --workload motion-probe-motion \
+  --case native1080p60 --workload motion-probe-motion \
   --environment 'same Mac/dock/cable/power/HDR/picture-mode/topology' \
   --scope driver-and-required-helpers \
-  --transport-mode 3840x2160@60 --display DISPLAY_ID \
+  --transport-mode 1920x1080@60 --display DISPLAY_ID \
   --pid DRIVER_PID --pid HELPER_PID \
   --seconds 60 --output rustdisplay-motion-01.json
 ```
@@ -154,6 +160,66 @@ repetition count, measurement method and limitations. Record unmeasured fields
 as unknown. Do not use a “DisplayLink certified” badge or imply vendor endorsement.
 Review raw paths and hardware identifiers before publishing. A passing offline
 encoder soak and a working native menu are not physical reconnect proof.
+
+## Matched 1080p60 motion
+
+On December 16, 2026, we tested **RustDisplay `e1ab4d7`** (Efficiency,
+Chroma Detail, damage updates) and **Synaptics DisplayLink Manager 18.0.13**.
+The [six runs](bench/1080p60-motion.csv) appear in measurement order.
+All three Synaptics runs preceded the three RustDisplay runs. Other
+development tests took place between measurements, so time and temperature
+may have affected the result.
+
+Each run included 30 seconds of warm-up and 60 seconds of measurement.
+We sampled approximately once per second. CPU is the average percentage
+of one logical core. Memory values are sampled peaks in MiB. The chart
+shows the median for each driver and excludes the renderer.
+
+| Run | Driver CPU % | Footprint | RSS | Renderer CPU % | Renderer footprint | Renderer RSS | UI callbacks/s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| synaptics-1 | 11.03 | 253.35 | 122.33 | 5.37 | 230.61 | 94.78 | 59.32 |
+| synaptics-2 | 8.95 | 224.03 | 94.91 | 5.26 | 228.61 | 79.72 | 47.51 |
+| synaptics-3 | 8.98 | 177.56 | 118.28 | 5.28 | 228.97 | 79.39 | 49.06 |
+| rustdisplay-1 | 33.46 | 37.85 | 121.95 | 4.94 | 230.44 | 92.11 | 59.99 |
+| rustdisplay-2 | 33.74 | 38.58 | 119.70 | 5.03 | 227.74 | 90.72 | 60.00 |
+| rustdisplay-3 | 33.56 | 39.00 | 121.75 | 5.04 | 229.53 | 90.81 | 59.88 |
+
+The test app painted at different rates across drivers. UI callbacks
+are approximate rates over the 35–90 second progress samples. They count
+application paints, which can differ from both unique frames and physical
+scanout. These runs cannot establish equal throughput or visual fidelity.
+
+We discarded one warm-up before recording because the package had reused
+a cached binary. We rebuilt in a clean directory, verified the installed
+worker’s checksum and restarted the driver. It retried a delayed dock
+response before recording.
+
+### Conditions and exclusions
+
+- Same Mac16,8 on AC power, macOS build 26B131, Dell `17e9:6013` dock,
+  DisplayPort cable and Gigabyte M28U. Both drivers reported 1920×1080 logical and
+  backing sizes at 60 Hz. The declared transport was 1080p60. We did not
+  instrument the cable, colour output, HDR state or panel refresh.
+- The built-in screen was primary at 120 Hz. The Acer stayed to the right
+  at 1080p165 and the Gigabyte to the left. A two-screen interval between
+  runs was excluded. We verified the three-screen layout before resuming.
+- Same release build of `motion_probe --benchmark --scene motion --seconds 95`
+  in an 1824×936 content area at 1×. Background activity, window visibility
+  and thermals were not locked. The recorder accepted all six condition sets.
+- We measured RustDisplay and RustDisplay-USB. For Synaptics we measured
+  DisplayLinkUserAgent, DisplayLinkXpcService and FileVaultDetector.
+  macOS denied access to the
+  root-owned DisplayLinkPrivilegedHelper. Although the recorder scope label
+  was `driver-and-required-helpers`, coverage is limited to these user processes.
+  WindowServer, GPU time and power are excluded.
+- The CSV contains elapsed time, aggregate CPU tick deltas, clock ratio and
+  summed memory counters per scope without process or hardware identifiers.
+  For each run and scope, divide the last tick delta by elapsed seconds,
+  multiply by the clock numerator divided by the denominator, then divide by
+  10 million for CPU percent. Use the maximum bytes per memory column divided
+  by 1,048,576 for MiB. Take the median across three runs per driver.
+- RustDisplay worker SHA-256 `086427d3dfa26ed51f043ee0d98cdc7690b7b037fe838654cda39df3974bb08c`.
+  Fixture SHA-256 `f847f487fc3929f98f7bda60108319761a8010eaa4efa6e0121652ac1961d5ea`.
 
 ## First exploratory session · 2026-10-16
 

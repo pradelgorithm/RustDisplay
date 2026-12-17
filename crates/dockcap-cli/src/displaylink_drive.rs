@@ -21,7 +21,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-const USAGE: &str = r#"usage: dockcap displaylink drive REGISTRY_ID CONNECTOR [--preset quality|smooth] [--seconds N] [--fps N] [--refresh HZ] [--mode-offset OFFSET] [--budget-mib N] [--hidpi-width LOGICAL_WIDTH] [--updates damage|full] [--codec-profile balanced|chroma-detail] [--events jsonl]
+const USAGE: &str = r#"usage: dockcap displaylink drive REGISTRY_ID CONNECTOR [--preset auto|quality|smooth|efficiency] [--seconds N] [--fps N] [--refresh HZ] [--mode-offset OFFSET] [--budget-mib N] [--hidpi-width LOGICAL_WIDTH] [--updates damage|full] [--codec-profile balanced|chroma-detail] [--events jsonl]
 
 Create an independent virtual desktop and stream captured pixels to the dock.
 Stop DisplayLink Manager before starting; RustDisplay never quits it automatically.
@@ -29,7 +29,7 @@ Stop DisplayLink Manager before starting; RustDisplay never quits it automatical
 CONNECTOR is 0, 1 or auto. Auto requires exactly one validated monitor.
 
 Options:
-  --preset quality|smooth Select advertised timing, capture cap and scaling.
+  --preset auto|quality|smooth|efficiency Select advertised timing, capture cap and scaling.
                           Use without --refresh, --mode-offset, --fps or --hidpi-width.
   --seconds N             Run for N seconds; 0 waits for Enter (default: 30).
   --fps N                 Capture cap (default: 30). Matching output refresh
@@ -108,9 +108,13 @@ impl Args {
             match pair[0].as_str() {
                 "--preset" => {
                     parsed.preset = Some(match pair[1].as_str() {
+                        "auto" => Preset::Automatic,
                         "quality" => Preset::Quality,
                         "smooth" => Preset::Smooth,
-                        _ => return Err("preset must be quality or smooth".into()),
+                        "efficiency" => Preset::Efficiency,
+                        _ => {
+                            return Err("preset must be auto, quality, smooth or efficiency".into())
+                        }
                     })
                 }
                 "--events" => {
@@ -208,9 +212,14 @@ fn choose_mode<'a>(monitors: &'a [Monitor], args: &Args) -> Result<(Plan, Edid<'
     let monitor = select_monitor(monitors, args.connector)?;
     let edid = Edid::parse(&monitor.edid).map_err(|e| e.to_string())?;
     if let Some(preset) = args.preset {
-        let plan = preset
-            .plan(&edid, monitor.connector)
-            .ok_or("monitor has no supported advertised desktop timing")?;
+        let plan =
+            preset
+                .plan(&edid, monitor.connector)
+                .ok_or(if preset == Preset::Efficiency {
+                    "monitor does not advertise 1080p60 for Efficiency. Select Quality or Smooth"
+                } else {
+                    "monitor has no supported advertised desktop timing"
+                })?;
         return Ok((plan, edid, monitor.connector));
     }
     let inventory = edid.detailed_timings();
@@ -591,7 +600,13 @@ fn setup_and_run(args: Args) -> Result<(), Box<dyn std::error::Error>> {
             Some(DesktopSizes::new(
                 (width, height),
                 hidpi_width,
-                prefs.get(id).copied().unwrap_or_default(),
+                if args.preset == Some(Preset::Efficiency)
+                    || (args.preset == Some(Preset::Automatic) && (width, height) == (1920, 1080))
+                {
+                    scaling::Scale::Native
+                } else {
+                    prefs.get(id).copied().unwrap_or_default()
+                },
             ))
         }
         _ => None,
@@ -1160,6 +1175,14 @@ mod tests {
         let quality = Args::parse(&args(&["1", "auto", "--preset", "quality"])).unwrap();
         let (plan, _, port) = choose_mode(&monitors, &quality).unwrap();
         assert_eq!((port, plan.fps, plan.hidpi_width), (1, 60, None));
+        let efficiency = Args::parse(&args(&["1", "auto", "--preset", "efficiency"])).unwrap();
+        let (plan, _, _) = choose_mode(&monitors, &efficiency).unwrap();
+        assert_eq!(
+            (plan.timing.dimensions(), plan.fps, plan.hidpi_width),
+            ((1920, 1080), 60, None)
+        );
+        let auto = Args::parse(&args(&["1", "auto", "--preset", "auto"])).unwrap();
+        assert_eq!(choose_mode(&monitors, &auto).unwrap().0, plan);
         selected.mode_offset = Some(72);
         assert!(choose_mode(&monitors, &selected).is_err());
         selected.mode_offset = Some(54);

@@ -2,8 +2,8 @@
 use super::{Plane, RidgeProfile};
 use wide::{i16x8, CmpEq};
 
-// The bitstream permits 9 magnitude bits for Y and 10 for chroma.
-// Saturate all eight AC lanes here so the packer needs no per-token clamps.
+// Reference saturation for synthetic out-of-range token tests.
+#[cfg(test)]
 #[inline]
 pub(super) fn clamp_ac(value: i16x8, luma: bool) -> i16x8 {
     let max = if luma { 511 } else { 1023 };
@@ -23,12 +23,12 @@ pub(super) fn quantized_blocks(
     for row in 0..2 {
         let mut planes = [[i16x8::ZERO; 64]; 3];
         for position in 0..64 {
-            let samples: [[u8; 4]; 8] = std::array::from_fn(|lane| {
-                pixels[(row * 8 + position / 8) * 64 + lane * 8 + position % 8]
+            let samples: [u32; 8] = std::array::from_fn(|lane| {
+                u32::from_le_bytes(pixels[(row * 8 + position / 8) * 64 + lane * 8 + position % 8])
             });
-            let green = i16x8::new(samples.map(|p| i16::from(p[1])));
-            let red = i16x8::new(samples.map(|p| i16::from(p[2]))) - green;
-            let blue = i16x8::new(samples.map(|p| i16::from(p[0]))) - green;
+            let green = i16x8::new(samples.map(|p| ((p >> 8) & 255) as i16));
+            let red = i16x8::new(samples.map(|p| ((p >> 16) & 255) as i16)) - green;
+            let blue = i16x8::new(samples.map(|p| (p & 255) as i16)) - green;
             // Preserve the established wire-plane names/order: cr, cb, y.
             planes[0][position] = blue;
             planes[1][position] = red;
@@ -37,24 +37,31 @@ pub(super) fn quantized_blocks(
         for (channel, plane) in planes.iter().enumerate() {
             let luma = channel == 2;
             let quantizers = profile.quantizers(luma);
-            let coefficients = super::super::transform(*plane);
+            let coefficients = super::super::transform(plane);
             let mut last = i16x8::ZERO;
-            let quantized: [i16x8; 64] = std::array::from_fn(|index| {
-                // Each raw lane is a signed sum of at most 64 byte differences:
-                // magnitude <= 16320. Profile construction also bounds the
-                // rounding intermediate before admitting these 16-bit lanes.
-                let mut value = quantizers[index].apply_lanes(coefficients[index]);
-                if index != 0 {
-                    value = clamp_ac(value, luma);
-                }
-                let zero = value.cmp_eq(i16x8::ZERO);
-                last = zero.blend(last, i16x8::splat(index as i16));
-                value
-            });
+            // The fine bands each use one quantizer for 16 consecutive
+            // positions. Quantize eight at a time and transpose immediately.
             for group in 0..8 {
-                let values = i16x8::transpose(std::array::from_fn(|i| quantized[group * 8 + i]));
-                for (lane, value) in values.into_iter().enumerate() {
-                    blocks[row * 8 + lane][channel].values[group * 8..group * 8 + 8]
+                let base = group * 8;
+                let q = quantizers[base];
+                let quantized: [i16x8; 8] = std::array::from_fn(|i| {
+                    let index = base + i;
+                    let step = if group < 2 { quantizers[index] } else { q };
+                    step.apply_lanes(coefficients[index])
+                });
+                // Smooth regions often quantize an entire band to zero.
+                // Skip the transpose and leave the initialized zeros in place.
+                if group >= 2
+                    && quantized.iter().copied().fold(i16x8::ZERO, |a, b| a | b) == i16x8::ZERO
+                {
+                    continue;
+                }
+                for (i, value) in quantized.iter().enumerate() {
+                    let zero = value.cmp_eq(i16x8::ZERO);
+                    last = zero.blend(last, i16x8::splat((base + i) as i16));
+                }
+                for (lane, value) in i16x8::transpose(quantized).into_iter().enumerate() {
+                    blocks[row * 8 + lane][channel].values[base..base + 8]
                         .copy_from_slice(&value.to_array());
                 }
             }

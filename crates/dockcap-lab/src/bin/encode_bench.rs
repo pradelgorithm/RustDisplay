@@ -33,7 +33,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             )
         })
     {
-        return Err("usage: encode_bench [--profile balanced|chroma-detail] WIDTH HEIGHT black|desktop|noise WARM_SAMPLES [cached-static|cached-moving|uncached-moving|damage-moving|damage-hinted-moving|damage-hinted-full-motion|cached-full-motion|damage-full-motion|uncached-full-motion]".into());
+        return Err("usage: encode_bench [--profile balanced|chroma-detail] WIDTH HEIGHT black|desktop|gradient|noise WARM_SAMPLES [cached-static|cached-moving|uncached-moving|damage-moving|damage-hinted-moving|damage-hinted-full-motion|cached-full-motion|damage-full-motion|uncached-full-motion]".into());
     }
     let width = args[0].parse::<u16>()?;
     let height = args[1].parse::<u16>()?;

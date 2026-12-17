@@ -132,6 +132,23 @@ fn sums(sample: &Sample) -> Result<(u64, u64, u64)> {
         })
 }
 
+/// Labels describe the selected software and hardware path. Only the
+/// DisplayLink family can be compared as drivers on the same dock.
+pub fn known_driver(driver: &str) -> bool {
+    same_dock_driver(driver)
+        || matches!(
+            driver,
+            "native" | "instantview" | "j5create" | "sidecar" | "luna"
+        )
+}
+
+fn same_dock_driver(driver: &str) -> bool {
+    matches!(
+        driver,
+        "rustdisplay" | "displaylink" | "linklite" | "oizys" | "neolink"
+    )
+}
+
 pub fn summarize(report: &Report) -> Result<Summary> {
     if report.schema_version != 2 || !report.complete || report.failure.is_some() {
         return Err(
@@ -139,10 +156,7 @@ pub fn summarize(report: &Report) -> Result<Summary> {
                 .into(),
         );
     }
-    if !matches!(
-        report.driver.as_str(),
-        "rustdisplay" | "displaylink" | "native"
-    ) {
+    if !known_driver(&report.driver) {
         return Err("unknown driver label".into());
     }
     if !(1..=86400).contains(&report.conditions.requested_seconds)
@@ -227,6 +241,14 @@ pub fn summarize(report: &Report) -> Result<Summary> {
 pub fn compare(left: &Report, right: &Report) -> Result<String> {
     let a = summarize(left)?;
     let b = summarize(right)?;
+    if left.driver != right.driver
+        && !(same_dock_driver(&left.driver) && same_dock_driver(&right.driver))
+    {
+        return Err(
+            "different hardware paths require separate summaries, not a same-dock comparison"
+                .into(),
+        );
+    }
     if left.conditions != right.conditions {
         return Err("conditions differ: match workload, environment, selected-process scope, mode, scaling, host, duration and interval".into());
     }
@@ -374,6 +396,23 @@ mod tests {
             };
             assert!(summarize(&r).is_err());
         }
+    }
+    #[test]
+    fn alternatives_have_independent_summaries_and_cannot_impersonate_the_same_dock() {
+        let a = report();
+        let mut b = a.clone();
+        for name in ["native", "instantview", "j5create", "sidecar", "luna"] {
+            b.driver = name.into();
+            assert!(summarize(&b).is_ok());
+            assert!(compare(&a, &b).is_err());
+            assert!(compare(&b, &b).is_ok());
+        }
+        for name in ["linklite", "oizys", "neolink"] {
+            b.driver = name.into();
+            assert!(compare(&a, &b).is_ok());
+        }
+        b.driver = "unknown".into();
+        assert!(summarize(&b).is_err());
     }
     #[test]
     fn different_scaling_or_unknown_modes_refuse_comparison() {

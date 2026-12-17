@@ -39,6 +39,7 @@ pub struct RefreshedSurface {
 /// keyframe's two presentations and of the trailer's three phases.
 pub struct DamageEncoder {
     cache: FrameEncoder,
+    raster: Option<raster::Raster>,
     budget: usize,
     dimensions: Option<(u16, u16)>,
     enabled: bool,
@@ -61,9 +62,17 @@ pub struct DamageEncoder {
     small_updates: u8,
     hints: hints::Tracker,
 }
+// Base this on stable frame geometry, never on the changing dirty count.
+// Rebuilding a pool whenever a window moves would undo the wakeup savings.
+fn worker_limit(tiles: usize, available: usize) -> usize {
+    // 1920x1080 covers 30 columns and 68 bands, including the half band.
+    available.clamp(1, if tiles <= 30 * 68 { 3 } else { 8 })
+}
+
 impl DamageEncoder {
     pub fn new(profile: RidgeProfile, max_cache_bytes: usize) -> Self {
         Self {
+            raster: None,
             cache: FrameEncoder::new(profile, max_cache_bytes),
             budget: max_cache_bytes,
             dimensions: None,
@@ -113,6 +122,7 @@ impl DamageEncoder {
             self.cache.profile,
             self.budget - if self.enabled { scratch } else { 0 },
         );
+        self.raster = None;
         self.cache.reset(dimensions);
         self.hints.reset();
         self.dimensions = Some(dimensions);
@@ -166,16 +176,25 @@ impl DamageEncoder {
             .cache_revision
             .checked_add(1)
             .ok_or(Error::UpdateCounter)?;
-        let workers = std::thread::available_parallelism().map_or(1, usize::from);
+        let workers = worker_limit(
+            self.changed.len(),
+            std::thread::available_parallelism().map_or(1, usize::from),
+        );
         let scan = self.hints.plan(
             surface.capture,
             self.initialized && !force_full,
             &mut self.changed,
         );
-        match self
-            .cache
-            .refresh_into(surface, workers, &mut self.changed, scan)
-        {
+        let raster = self
+            .raster
+            .get_or_insert_with(|| raster::Raster::admit(surface));
+        let refreshed = if raster.active() {
+            raster.refresh(&mut self.cache, surface, &mut self.changed, scan, workers)
+        } else {
+            self.cache
+                .refresh_into(surface, workers, &mut self.changed, scan)
+        };
+        match refreshed {
             Ok(missed) => {
                 if scan == hints::Scan::Audit || missed != 0 {
                     self.hints.verified(missed);
@@ -981,5 +1000,153 @@ mod tests {
         assert_eq!(coords(update.bytes()), [(0, 0), (64, 0), (0, 16), (64, 16)]);
         encoder.acknowledge(update).unwrap();
         assert!(!encoder.has_replay());
+    }
+}
+
+#[cfg(test)]
+mod raster_tests {
+    use super::*;
+    use crate::{DirtyRegion, FrameMeta, PixelFormat, Rect};
+    const BUDGET: usize = 8 * 1024 * 1024;
+
+    #[test]
+    fn raster_matches_tiled_bytes_with_padded_rows_hints_misses_and_replays() {
+        // A short final group, an unaligned stride and no trailing row padding.
+        let (width, height) = (17 * 64, 31 * 16 - 8);
+        let stride = width * 4 + 13;
+        let len = height * stride - 13;
+        for profile in RidgeProfile::ALL {
+            let mut data: Vec<u8> = (0..len).map(|i| (i / 5) as u8).collect();
+            let mut tiled = DamageEncoder::new(profile, BUDGET);
+            tiled.reset((width as u16, height as u16));
+            tiled.raster = Some(raster::Raster::default());
+            let mut raster = DamageEncoder::new(profile, BUDGET);
+            for seq in 0..48u32 {
+                // The first periodic audit at 40 must catch the extra change.
+                let x = (seq as usize * 71) % (width - 1);
+                let y = (seq as usize * 19) % (height - 1);
+                data[y * stride + x * 4] ^= 31;
+                data[width * 4] ^= 127;
+                if seq >= 40 {
+                    data[len - 1] ^= 1;
+                }
+                let meta = FrameMeta {
+                    display_id: 3,
+                    sequence: u64::from(seq),
+                    presentation_time: Some(std::time::Duration::from_millis(u64::from(seq) * 16)),
+                    width,
+                    height,
+                    bytes_per_row: stride,
+                    format: PixelFormat::Bgra8,
+                    dirty: DirtyRegion::from_rects(
+                        [Rect::new(x as f64, y as f64, 1., 1.)],
+                        Rect::new(0., 0., width as f64, height as f64),
+                        16,
+                    ),
+                };
+                let surface = BgraSurface::from_capture(&meta, &data).unwrap();
+                let a = tiled
+                    .prepare(&surface, 0, seq, FrameKind::Running, false, BUDGET)
+                    .unwrap()
+                    .unwrap();
+                let b = raster
+                    .prepare(&surface, 0, seq, FrameKind::Running, false, BUDGET)
+                    .unwrap()
+                    .unwrap();
+                assert!(raster.raster.as_ref().unwrap().active());
+                assert!(raster.cache.retained <= raster.cache.budget);
+                assert_eq!(a.bytes(), b.bytes(), "sequence {seq}");
+                assert_eq!(b.is_keyframe(), seq == 0 || seq == 40);
+                tiled.acknowledge(a).unwrap();
+                raster.acknowledge(b).unwrap();
+            }
+            for seq in 48..50 {
+                let a = tiled.prepare_replay(0, seq, BUDGET).unwrap().unwrap();
+                let b = raster.prepare_replay(0, seq, BUDGET).unwrap().unwrap();
+                assert_eq!(a.bytes(), b.bytes());
+                tiled.acknowledge(a).unwrap();
+                raster.acknowledge(b).unwrap();
+            }
+            data[width * 4] ^= 1;
+            let padded = BgraSurface::new(width as u16, height as u16, stride, &data).unwrap();
+            assert!(raster
+                .prepare(&padded, 0, 50, FrameKind::Running, false, BUDGET)
+                .unwrap()
+                .is_none());
+            let flat = BgraSurface::solid(width as u16, height as u16, [5; 4]).unwrap();
+            let a = tiled
+                .prepare(&flat, 0, 51, FrameKind::Running, false, BUDGET)
+                .unwrap()
+                .unwrap();
+            let b = raster
+                .prepare(&flat, 0, 51, FrameKind::Running, false, BUDGET)
+                .unwrap()
+                .unwrap();
+            assert_eq!(a.bytes(), b.bytes());
+            raster.acknowledge(b).unwrap();
+            raster.reset((65, 17));
+            assert!(raster.raster.is_none());
+        }
+    }
+
+    #[test]
+    fn small_frame_pool_respects_available_parallelism_and_keeps_large_frames_wide() {
+        assert_eq!(worker_limit(30 * 68, 1), 1);
+        assert_eq!(worker_limit(30 * 68, 2), 2);
+        assert_eq!(worker_limit(30 * 68, 12), 3);
+        assert_eq!(worker_limit(40 * 90, 12), 8);
+        assert_eq!(worker_limit(60 * 135, 6), 6);
+    }
+
+    #[test]
+    fn full_motion_retains_complete_and_short_bands_without_stale_pixels() {
+        let (width, height) = (1024, 520);
+        let mut bytes: Vec<u8> = (0..width * height * 4).map(|i| (i / 5) as u8).collect();
+        for profile in RidgeProfile::ALL {
+            let mut cached = DamageEncoder::new(profile, BUDGET);
+            let mut reference = DamageEncoder::new(profile, BUDGET);
+            reference.reset((width as u16, height as u16));
+            reference.raster = Some(raster::Raster::default());
+            // The last change at 2 is replayed at 3 and 4 before idle.
+            for seq in 0..6 {
+                match seq {
+                    1 => bytes.iter_mut().for_each(|b| *b = b.wrapping_add(17)),
+                    2 => *bytes.last_mut().unwrap() ^= 0x80,
+                    _ => {}
+                }
+                let frame =
+                    BgraSurface::new(width as u16, height as u16, width * 4, &bytes).unwrap();
+                let a = cached
+                    .prepare(&frame, 0, seq, FrameKind::Running, false, BUDGET)
+                    .unwrap();
+                let b = reference
+                    .prepare(&frame, 0, seq, FrameKind::Running, false, BUDGET)
+                    .unwrap();
+                assert!(cached.raster.as_ref().unwrap().active());
+                if seq == 5 {
+                    assert!(a.is_none() && b.is_none());
+                } else {
+                    let (a, b) = (a.unwrap(), b.unwrap());
+                    assert_eq!(a.bytes(), b.bytes());
+                    cached.acknowledge(a).unwrap();
+                    reference.acknowledge(b).unwrap();
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn raster_admission_keeps_compact_and_partial_inputs_tiled() {
+        let bytes = vec![1; 1024 * 512 * 4];
+        let flat = BgraSurface::new(1024, 512, 4096, &bytes).unwrap();
+        assert!(!raster::Raster::admit(&flat).active());
+        let texture: Vec<_> = (0..bytes.len()).map(|i| i as u8).collect();
+        for (width, height) in [(1023, 512), (1024, 511), (64, 16)] {
+            let input = BgraSurface::new(width, height, 4096, &texture).unwrap();
+            assert!(!raster::Raster::admit(&input).active());
+        }
+        let mut tiny = DamageEncoder::new(RidgeProfile::Balanced, 1024);
+        tiny.reset((1024, 512));
+        assert!(!tiny.enabled && tiny.raster.is_none());
     }
 }
