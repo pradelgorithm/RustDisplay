@@ -161,7 +161,90 @@ as unknown. Do not use a “DisplayLink certified” badge or imply vendor endor
 Review raw paths and hardware identifiers before publishing. A passing offline
 encoder soak and a working native menu are not physical reconnect proof.
 
+## Matched 4K60 HiDPI motion
+
+On December 16, 2026, we ran the same moving gradient and bar on one
+Gigabyte M28U connected over DisplayPort to a Dell Universal Hybrid Video
+Dock (`17e9:6013`). All three drivers used a 1920×1080 desktop with a
+3840×2160 backing surface at 60 Hz. That is four times the backing pixels
+of the [1080p60 test](#matched-1080p60-motion). A viewer confirmed visible
+motion on the physical monitor under each driver.
+
+- [LinkLite 0.3.21](https://github.com/matthewrball/linklite/releases/tag/v0.3.21)
+  used the signed, notarized release. We verified the disk image against
+  the SHA-256 digest published with the release. The driver selected the
+  M28U’s preferred timing. We measured the LinkLite process.
+- RustDisplay used the worker from `e1ab4d7`, Quality, 1920×1080 HiDPI,
+  Chroma Detail and damage updates. We measured RustDisplay and
+  RustDisplay-USB together. The driver automatically retried a late dock
+  reply before the first warm-up.
+- For Synaptics DisplayLink Manager 18.0.13, we measured DisplayLinkUserAgent
+  and DisplayLinkXpcService. FileVaultDetector had exited before recording.
+  The root-owned DisplayLinkPrivilegedHelper could not be measured.
+
+### Measurements
+
+We ran each driver three times in the order shown. The chart takes the
+median of the run averages for CPU and the median of sampled peaks for
+memory. CPU is a percentage of one logical core and can exceed 100%.
+Peak physical footprint and peak resident memory (RSS) are separate
+macOS counters, both in MiB. The renderer is the test app and is excluded
+from driver totals.
+
+| Run | Driver CPU % | Footprint | RSS | Renderer CPU % | Renderer footprint | Renderer RSS | UI callbacks/s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| linklite-1 | 147.82 | 126.33 | 254.34 | 6.22 | 286.42 | 79.56 | 59.85 |
+| linklite-2 | 153.44 | 128.27 | 201.36 | 6.77 | 280.28 | 63.73 | 59.92 |
+| linklite-3 | 140.29 | 125.86 | 180.58 | 6.88 | 279.49 | 61.83 | 59.08 |
+| rustdisplay-1 | 140.10 | 69.94 | 196.44 | 6.93 | 300.89 | 65.30 | 58.58 |
+| rustdisplay-2 | 138.49 | 70.69 | 189.91 | 6.98 | 290.49 | 78.69 | 59.72 |
+| rustdisplay-3 | 138.98 | 74.25 | 188.28 | 7.17 | 285.13 | 56.78 | 58.81 |
+| displaylink-1 | 20.44 | 349.25 | 173.92 | 7.49 | 275.31 | 55.50 | 62.22 |
+| displaylink-2 | 20.74 | 352.66 | 167.36 | 7.32 | 284.61 | 78.61 | 66.38 |
+| displaylink-3 | 19.25 | 354.71 | 172.94 | 5.81 | 281.20 | 85.12 | 60.05 |
+
+[Download the anonymized counters](bench/4k60-hidpi.csv). The columns and
+calculation are the same as in the [1080p60 test](#conditions-and-exclusions).
+
+### What matched
+
+- Mac16,8 on AC power, macOS build 26B131. The built-in display was primary
+  at 120 Hz. The Acer stayed to its right at 1080p165 and the Gigabyte to
+  its left. Synaptics initially mirrored the built-in display
+  with the Gigabyte set to 144 Hz.
+  We disabled mirroring and selected 60 Hz before starting the workload.
+- Same release binary of `motion_probe --benchmark --scene motion --seconds 95`.
+  The 1824×936-point window content occupied 3648×1872 pixels at 2× in
+  the same position. Each run started with 31 seconds of warm-up, then
+  recorded 60 seconds at roughly one-second intervals.
+- The recorder checked the declared mode, display configuration, environment,
+  process scope and duration. We also checked executable names and window
+  geometry against each run’s logs.
+- UI callbacks/s counts application paints between the 35- and 90-second
+  progress reports. These rates can exceed 60 when a window repaints more
+  than once per refresh. The count does not measure unique frames, latency or the
+  monitor’s physical frame rate. We did not instrument the cable, image
+  quality, GPU time, WindowServer, power consumption or HDR.
+- The order was grouped by driver. Background activity and thermals varied.
+  A short offline Oizys test overlapped part of LinkLite’s second sample.
+  We kept all measured runs.
+
+### Additional compatibility tests
+
+The following observations apply to this Dell dock and the named builds.
+We did not modify product identifiers, flash firmware or substitute a
+software-generated monitor identity for a physical connection.
+
+| Project | Test | Result on this dock |
+| --- | --- | --- |
+| [LinkLite](https://github.com/matthewrball/linklite/tree/ace4917) | Dock probe, standalone 1080p example and 4K desktop | The probe read the M28U’s 384-byte EDID on connector 1. The separate `lightup` example accepted the 1080p mode, then stopped on an out-of-bounds index in `scanout.rs`. The release app produced visible motion at 4K. Only the release app appears in the chart. |
+| [Oizys 0.4.1](https://github.com/MenuuTUX/Oizys/tree/f9400e2) | Native CLI probe and driver profile lookup | The probe recognized a Ridge adapter. Its [USB session](https://github.com/MenuuTUX/Oizys/blob/f9400e2/Sources/OizysCore/usb_session.c) and [mode profile](https://github.com/MenuuTUX/Oizys/blob/f9400e2/Sources/OizysCore/dl3.c) require product `6000`. The profile lookup returned no match for `6013`. |
+| [Neolink](https://github.com/GrowlyX/neolink/tree/985710b) | USB enumeration and direct monitor read | The USB interface opened. Its [EDID request](https://github.com/GrowlyX/neolink/blob/985710b/crates/neolink-core/src/transport.rs) timed out waiting for a reply header. We called `Transport::edid()` directly because the CLI can fall back to a synthetic display. No desktop was verified. |
+
+
 ## Matched 1080p60 motion
+
+![Two drivers using 1080p60 at 1×](../assets/bench/1080p60-motion.svg)
 
 On December 16, 2026, we tested **RustDisplay `e1ab4d7`** (Efficiency,
 Chroma Detail, damage updates) and **Synaptics DisplayLink Manager 18.0.13**.
