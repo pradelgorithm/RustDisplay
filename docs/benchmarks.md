@@ -69,8 +69,8 @@ cargo build --release -p dockcap-gui --example motion_probe
 target/release/dockcap list
 ```
 
-Use `rustdisplay`, `displaylink` or `linklite` only with the corresponding driver
-on the same dock. For other hardware, record `native`, `instantview`, `j5create`,
+Use `rustdisplay`, `displaylink`, `linklite`, `oizys` or `neolink` only with the
+corresponding driver on the same dock. For other hardware, record `native`, `instantview`, `j5create`,
 `sidecar` or `luna` and summarize each setup separately. The comparator rejects
 cross-driver comparisons across those hardware paths. A same-dock label still
 requires the operator to confirm the actual connection and mode.
@@ -165,7 +165,10 @@ encoder soak and a working native menu are not physical reconnect proof.
 
 On December 16, 2026, we compared **A, RustDisplay `1d03611`** (Efficiency,
 Chroma Detail, damage updates) with **B, Synaptics DisplayLink Manager
-18.0.13**. The [six runs](bench/1080p60-motion.csv) appear in execution order.
+18.0.13** in ABBAAB order. We then ran **C, RustDisplay `e1ab4d7`**, three times
+with the same settings and the [optimized encoder](encoder-performance.md#1080p-motion).
+The [nine runs](bench/1080p60-motion.csv) appear in execution order. The new
+build ran last, so its comparison may include time or thermal effects.
 Each used 30 seconds of warm-up and 60 seconds of measurement with a target
 sample interval of one second. CPU is the average percentage of one logical
 core. Memory values are sampled peaks in MiB. Renderer columns describe the
@@ -179,21 +182,30 @@ workload process separately and are excluded from the chart.
 | A2 | 47.89 | 37.89 | 105.58 | 6.65 | 233.81 | 60.14 | 59.08 |
 | A3 | 48.34 | 38.75 | 86.28 | 6.05 | 233.61 | 79.45 | 60.02 |
 | B3 | 8.98 | 177.56 | 118.28 | 5.28 | 228.97 | 79.39 | 49.06 |
+| C1 | 33.46 | 37.85 | 121.95 | 4.94 | 230.44 | 92.11 | 59.99 |
+| C2 | 33.74 | 38.58 | 119.70 | 5.03 | 227.74 | 90.72 | 60.00 |
+| C3 | 33.56 | 39.00 | 121.75 | 5.04 | 229.53 | 90.81 | 59.88 |
 
-The median RustDisplay run used 47.89% CPU versus 8.98% for DisplayLink Manager.
-Median sampled peak footprints were 38.75 and 224.03 MiB respectively.
+Median CPU use fell from 47.89% to 33.56% after the encoder changes.
+DisplayLink Manager used 8.98%. Median sampled peak footprints were
+38.75 MiB (A), 224.03 MiB (B) and 38.58 MiB (C). RustDisplay’s median
+sampled peak RSS rose from 86.28 to 121.75 MiB, compared with 118.28 MiB
+for DisplayLink Manager.
 We kept every measured run, including the slower renderer in B2 and B3.
 In the first pair, the test app painted about 60 times per second on both
 drivers. RustDisplay used 44.38% CPU and Synaptics used 11.03%. UI callbacks
 are approximate rates over the 35–90 second progress samples. They count
 application paints, which can differ from both unique frames and physical
-scanout. The pattern was visible under both drivers. This test cannot
+scanout. The pattern was confirmed visible under A and B. We stopped one
+warm-up before C because the package had reused the old binary. We rebuilt
+in a clean directory, verified the installed worker’s checksum and restarted
+the driver. It retried a delayed dock response before recording. This test cannot
 establish equal throughput, visual fidelity or a system-wide winner.
 
 ### Conditions and exclusions
 
 - Same Mac16,8 on AC power, macOS build 26B131, Dell `17e9:6013` dock,
-  DisplayPort cable and Gigabyte M28U. Both reported 1920×1080 logical and
+  DisplayPort cable and Gigabyte M28U. All builds reported 1920×1080 logical and
   backing sizes at 60 Hz. The declared transport was 1080p60. We did not
   instrument the cable, colour output, HDR state or panel refresh.
 - The built-in screen was primary at 120 Hz. The Acer stayed to the right
@@ -201,8 +213,8 @@ establish equal throughput, visual fidelity or a system-wide winner.
   runs was excluded. We verified the three-screen layout before resuming.
 - Same release build of `motion_probe --benchmark --scene motion --seconds 95`
   in an 1824×936 content area at 1×. Background activity, window visibility
-  and thermals were not locked. The recorder accepted all six condition sets.
-- A included RustDisplay and RustDisplay-USB. B included DisplayLinkUserAgent,
+  and thermals were not locked. The recorder accepted all nine condition sets.
+- A and C included RustDisplay and RustDisplay-USB. B included DisplayLinkUserAgent,
   DisplayLinkXpcService and FileVaultDetector. macOS denied access to the
   root-owned DisplayLinkPrivilegedHelper. Although the recorder scope label
   was `driver-and-required-helpers`, coverage is limited to these user processes.
@@ -213,7 +225,8 @@ establish equal throughput, visual fidelity or a system-wide winner.
   multiply by the clock numerator divided by the denominator, then divide by
   10 million for CPU percent. Use the maximum bytes per memory column divided
   by 1,048,576 for MiB. Take the median across three runs per driver.
-- Worker SHA-256 `4621d89360c2431a89e9f8493d45b31460073334309eebcbdd39ed053b3d0c8a`.
+- Optimized worker SHA-256 `086427d3dfa26ed51f043ee0d98cdc7690b7b037fe838654cda39df3974bb08c`.
+  Previous worker SHA-256 `4621d89360c2431a89e9f8493d45b31460073334309eebcbdd39ed053b3d0c8a`.
   Fixture SHA-256 `f847f487fc3929f98f7bda60108319761a8010eaa4efa6e0121652ac1961d5ea`.
 
 ## First exploratory session · 2026-10-16

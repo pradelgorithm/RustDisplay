@@ -1,5 +1,42 @@
 # Encoder profiling and CPU optimization
 
+## 1080p motion
+
+The production damage encoder uses at most three workers for surfaces with up
+to 2,040 tiles, including 1920×1080. Larger frames retain the eight-worker
+limit. A fixed limit for the surface avoids rebuilding the pool when a window
+moves. Three workers spent less CPU time than eight in local full-motion
+tests, with a small increase in elapsed preparation time.
+
+The encoder copies fully changed bands in row order, quantizes eight positions
+at a time and skips transposes when an entire group quantizes to zero.
+Compile-time bounds on every profile replace redundant per-lane clamps. The
+bit writer looks up the 64 possible coefficient extents and writes three
+fields together. The quantization tables and wire format are unchanged.
+
+Seven paired local release runs on Apple silicon, alternating order against
+`3c37750`, with the same gradient fixture added to the baseline harness.
+Values are medians across runs. Process user CPU includes source updates.
+Preparation measures the median elapsed time per frame and excludes capture,
+USB and panel presentation. Noise uses fewer frames because of its size.
+
+| 1080p full motion | Warm frames | User CPU before → after | Median preparation before → after |
+| --- | ---: | ---: | ---: |
+| Gradient | 120 | 0.74 → 0.57 s | 1.119 → 1.457 ms |
+| Desktop | 120 | 0.80 → 0.62 s | 1.029 → 1.591 ms |
+| Noise | 35 | 0.44 → 0.35 s | 2.653 → 3.517 ms |
+
+```sh
+cargo build --release --locked -p dockcap-lab --bin encode_bench
+/usr/bin/time -lp target/release/encode_bench --profile chroma-detail 1920 1080 gradient 120 damage-full-motion
+```
+
+An independent comparison with the previous codec checked 16,384 strips
+across both profiles, including gradients, saturated pixels, sparse changes,
+flat colours and noise. Payloads and pre-reduction lengths matched exactly.
+The workspace tests also exercise short final bands, padded rows, acknowledged
+replays and the eventual idle frame.
+
 ## Row-major comparisons
 
 A missing or rejected damage report requires an exact scan. Reading 16 small

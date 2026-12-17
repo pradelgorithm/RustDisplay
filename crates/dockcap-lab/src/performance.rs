@@ -135,21 +135,18 @@ fn sums(sample: &Sample) -> Result<(u64, u64, u64)> {
 /// Labels describe the selected software and hardware path. Only the
 /// DisplayLink family can be compared as drivers on the same dock.
 pub fn known_driver(driver: &str) -> bool {
-    matches!(
-        driver,
-        "rustdisplay"
-            | "displaylink"
-            | "linklite"
-            | "native"
-            | "instantview"
-            | "j5create"
-            | "sidecar"
-            | "luna"
-    )
+    same_dock_driver(driver)
+        || matches!(
+            driver,
+            "native" | "instantview" | "j5create" | "sidecar" | "luna"
+        )
 }
 
 fn same_dock_driver(driver: &str) -> bool {
-    matches!(driver, "rustdisplay" | "displaylink" | "linklite")
+    matches!(
+        driver,
+        "rustdisplay" | "displaylink" | "linklite" | "oizys" | "neolink"
+    )
 }
 
 pub fn summarize(report: &Report) -> Result<Summary> {
@@ -410,8 +407,10 @@ mod tests {
             assert!(compare(&a, &b).is_err());
             assert!(compare(&b, &b).is_ok());
         }
-        b.driver = "linklite".into();
-        assert!(compare(&a, &b).is_ok());
+        for name in ["linklite", "oizys", "neolink"] {
+            b.driver = name.into();
+            assert!(compare(&a, &b).is_ok());
+        }
         b.driver = "unknown".into();
         assert!(summarize(&b).is_err());
     }
