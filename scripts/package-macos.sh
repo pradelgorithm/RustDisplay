@@ -111,17 +111,37 @@ ln -s /Applications "$DIST/dmgroot/Applications"
 hdiutil create -quiet -volname "$APP_NAME" -srcfolder "$DIST/dmgroot" -ov -format UDZO "$DMG"
 [ "$SIGN_IDENTITY" = "-" ] || codesign --force --sign "$SIGN_IDENTITY" --timestamp "$DMG"
 
-# --- PKG (installs into /Applications) -------------------------------------------------------
+# Use a fixed app path within the selected domain. Searching by bundle ID can
+# accidentally upgrade a build directory or a mounted disk image.
+rm "$DIST/dmgroot/Applications"
 COMPONENT="$DIST/RustDisplay-component.pkg"
 PKG="$DIST/RustDisplay-$VERSION.pkg"
-pkgbuild --quiet --component "$APP" --install-location /Applications \
+pkgbuild --quiet --root "$DIST/dmgroot" --install-location /Applications \
+  --component-plist scripts/macos-component.plist \
   --identifier "$BUNDLE_ID.pkg" --version "$VERSION" "$COMPONENT"
+
+# Keep system installs system-wide. Otherwise install as the current user,
+# including upgrades from a drag-installed ~/Applications/RustDisplay.app.
+cat > "$DIST/Distribution" <<XML
+<?xml version="1.0" encoding="utf-8"?>
+<installer-gui-script minSpecVersion="2">
+  <title>RustDisplay $VERSION</title>
+  <options customize="never" require-scripts="false" hostArchitectures="x86_64,arm64"/>
+  <domains enable_anywhere="false"
+           enable_currentUserHome="!system.files.fileExistsAtPath('/Applications/RustDisplay.app')"
+           enable_localSystem="system.files.fileExistsAtPath('/Applications/RustDisplay.app')"/>
+  <choices-outline><line choice="app"/></choices-outline>
+  <choice id="app" visible="false"><pkg-ref id="$BUNDLE_ID.pkg"/></choice>
+  <pkg-ref id="$BUNDLE_ID.pkg" version="$VERSION">RustDisplay-component.pkg</pkg-ref>
+  <pkg-ref id="$BUNDLE_ID.pkg"><must-close><app id="$BUNDLE_ID"/></must-close></pkg-ref>
+</installer-gui-script>
+XML
+product_args=(--distribution "$DIST/Distribution" --package-path "$DIST")
 if [ -n "$INSTALLER_IDENTITY" ]; then
-  productbuild --quiet --package "$COMPONENT" --sign "$INSTALLER_IDENTITY" --timestamp "$PKG"
-else
-  productbuild --quiet --package "$COMPONENT" "$PKG"
+  product_args+=(--sign "$INSTALLER_IDENTITY" --timestamp)
 fi
-rm -f "$COMPONENT"
+productbuild --quiet "${product_args[@]}" "$PKG"
+rm -f "$COMPONENT" "$DIST/Distribution"
 
 # --- notarize + staple (Developer ID only) ---------------------------------------------------
 if [ -n "$NOTARY_PROFILE" ] && [ "$SIGN_IDENTITY" != "-" ]; then

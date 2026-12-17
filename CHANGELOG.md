@@ -1,5 +1,35 @@
 # RustDisplay changelog
 
+## [0.3.0](https://github.com/pradelgorithm/RustDisplay/releases/tag/v0.3.0) · 2026-12-17
+
+### Display modes and CPU use
+
+- New menu installations default to **Automatic**. It prefers 1080p60 on
+  compatible 16:9 displays and falls back to Quality. Select **Efficiency**
+  to require 1080p60 or **Quality** for a 4K HiDPI desktop. Existing presets
+  are preserved.
+- The encoder uses up to three workers at 1080p and compares large textured
+  frames in row order. In a local offline gradient test, median user CPU time
+  for 120 frames fell from 0.74 to 0.57 seconds. Median preparation time per
+  frame rose from 1.12 to 1.46 ms. See the [encoder measurements](https://github.com/pradelgorithm/RustDisplay/blob/v0.3.0/docs/encoder-performance.md).
+- Compare RustDisplay, Synaptics DisplayLink Manager and LinkLite on the
+  [same Dell dock and Gigabyte M28U](https://github.com/pradelgorithm/RustDisplay/blob/v0.3.0/docs/benchmarks.md#matched-4k60-hidpi-motion).
+  Synaptics used the least CPU. RustDisplay had the smallest peak physical footprint.
+
+### Installation and upgrades
+
+Quit RustDisplay before upgrading. The **PKG** replaces the app in
+`/Applications` if present. Otherwise it installs or replaces the app in
+`~/Applications`. If you already have both copies, keep one first.
+For a manual upgrade with the **DMG**, drag the app to its existing folder
+and choose **Replace**. Settings and layouts stay in place. macOS may ask
+for Screen Recording permission again.
+
+This experimental build targets Apple silicon on macOS 13 or later.
+The app is ad hoc signed, the PKG is unsigned and neither download is
+notarized. Gatekeeper may block installation. GitHub Actions now publishes
+SHA256SUMS and build provenance alongside both installers.
+
 ## [0.2.0](https://github.com/pradelgorithm/RustDisplay/releases/tag/v0.2.0) · 2026-12-16
 
 ### Displays and controls

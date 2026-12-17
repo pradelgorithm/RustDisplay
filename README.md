@@ -14,18 +14,20 @@ native AppKit menu bar are written in Rust using bindings to macOS APIs.
 
 ## Install on macOS
 
-The Automatic and Efficiency presets and row-major comparisons are in source builds after
-v0.2.0. The v0.2.0 download includes Quality and Smooth.
-
 The packaged download targets Apple silicon and macOS 13 or later. The app uses
 an ad hoc signature. The installer is unsigned and the release is unnotarized.
 Gatekeeper may block downloaded builds. You can also [build from source](#build-and-run).
 
-Quit the previous copy and DisplayLink Manager. Use the DMG to put
-**RustDisplay.app** in a stable Applications folder, or use the PKG to install
-in `/Applications`. Keep one active copy. Open it and look for **RD** in the
-menu bar. If Screen Recording access is missing, choose **RD → Screen Recording
-Access…**. Launch and Start only check existing access.
+Quit RustDisplay and DisplayLink Manager. Choose the **PKG** for automatic
+replacement. It upgrades an existing `/Applications/RustDisplay.app` in place.
+Otherwise it installs or upgrades `~/Applications/RustDisplay.app` for your
+account. If you have copies in both folders, keep one before running the PKG.
+The installer leaves settings and layouts in place.
+
+For a manual install, drag **RustDisplay.app** from the **DMG** to the folder
+you already use and choose **Replace**. Open the installed app and look for
+**RD** in the menu bar. If Screen Recording access is missing, choose
+**RD → Screen Recording Access…**. Launch and Start only check existing access.
 
 In Activity Monitor, select **All Processes** and search for **RustDisplay**.
 **RustDisplay** manages the menu. **RustDisplay-USB** handles capture,
