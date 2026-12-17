@@ -23,7 +23,9 @@ Quit RustDisplay before upgrading. The **PKG** replaces the app in
 `~/Applications`. If you already have both copies, keep one first.
 For a manual upgrade with the **DMG**, drag the app to its existing folder
 and choose **Replace**. Settings and layouts stay in place. macOS may ask
-for Screen Recording permission again.
+for Screen Recording permission again. **RD!** in the menu bar indicates
+that this build needs access, even if a previous approval still appears
+enabled in Settings.
 
 This experimental build targets Apple silicon on macOS 13 or later.
 The app is ad hoc signed, the PKG is unsigned and neither download is

@@ -26,8 +26,10 @@ The installer leaves settings and layouts in place.
 
 For a manual install, drag **RustDisplay.app** from the **DMG** to the folder
 you already use and choose **Replace**. Open the installed app and look for
-**RD** in the menu bar. If Screen Recording access is missing, choose
-**RD → Screen Recording Access…**. Launch and Start only check existing access.
+**RD** in the menu bar. **RD!** means macOS denied Screen Recording for this
+build. Choose **Screen Recording Access…**. If the switch is already on after
+an upgrade, remove the old RustDisplay entry, add the installed app with **+**,
+then quit and reopen it. Launch and Start only check existing access.
 
 In Activity Monitor, select **All Processes** and search for **RustDisplay**.
 **RustDisplay** manages the menu. **RustDisplay-USB** handles capture,

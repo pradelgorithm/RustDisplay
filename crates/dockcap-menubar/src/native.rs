@@ -108,6 +108,7 @@ struct MenuView {
     label: &'static str,
     detail: String,
     start: bool,
+    needs_access: bool,
     vendor_active: bool,
     stop: bool,
     retry: bool,
@@ -120,6 +121,10 @@ struct MenuView {
     favorites: [bool; 2],
 }
 struct MenuBar {
+    // Remember the last explicit preflight, even when a layout action
+    // replaces the detail line. Never poll the privacy service on idle ticks.
+    needs_access: bool,
+    mtm: MainThreadMarker,
     bar: Retained<NSStatusBar>,
     item: Retained<NSStatusItem>,
     menu: Retained<NSMenu>,
@@ -187,6 +192,7 @@ impl MenuBar {
         let state = make("RustDisplay", None);
         let detail = make("Initializing controller…", None);
         menu.addItem(&NSMenuItem::separatorItem(mtm));
+        let access = make("Screen Recording Access…", Some(15));
         let start = make("Start", Some(1));
         let stop = make("Stop", Some(2));
         let retry = make("Retry Connection", Some(3));
@@ -227,7 +233,6 @@ impl MenuBar {
             ),
         ];
         menu.addItem(&NSMenuItem::separatorItem(mtm));
-        let access = make("Screen Recording Access…", Some(15));
         let logs = make("Open Logs", Some(6));
         let quit = make("Quit RustDisplay", Some(7));
         let mut actions = vec![
@@ -258,6 +263,8 @@ impl MenuBar {
         }
         item.setMenu(Some(&menu));
         Ok(Self {
+            needs_access: false,
+            mtm,
             bar,
             item,
             menu,
@@ -291,6 +298,8 @@ impl MenuBar {
         vendor_active: bool,
     ) {
         let snapshot = manager.snapshot();
+        let needs_access =
+            show_access_warning(self.needs_access, quitting, vendor_active, &snapshot.state);
         let label = if retry_cleanup {
             "Quit cleanup needs attention"
         } else if quitting {
@@ -298,6 +307,7 @@ impl MenuBar {
         } else {
             match snapshot.state {
                 State::Stopped if vendor_active => "DisplayLink Manager is open",
+                State::Stopped if needs_access => "Screen Recording required for this build",
                 State::Stopped => "RustDisplay driver stopped",
                 State::Discovering => "Looking for dock…",
                 State::WaitingForDock => "Waiting for dock",
@@ -310,6 +320,7 @@ impl MenuBar {
         };
         let view = MenuView {
             label,
+            needs_access,
             detail: short_message(match snapshot.state {
                 State::Backoff | State::Refused if !snapshot.message.is_empty() => {
                     &snapshot.message
@@ -345,6 +356,18 @@ impl MenuBar {
         // Foundation strings and do not mutate native menu controls.
         if self.last_view.as_ref() == Some(&view) {
             return;
+        }
+        if let Some(button) = self.item.button(self.mtm) {
+            button.setTitle(&NSString::from_str(if view.needs_access {
+                "RD!"
+            } else {
+                "RD"
+            }));
+            button.setToolTip(Some(&NSString::from_str(if view.needs_access {
+                "RustDisplay needs Screen Recording access. Open the RD! menu."
+            } else {
+                "RustDisplay"
+            })));
         }
         self.state.setTitle(&NSString::from_str(view.label));
         self.detail.setTitle(&NSString::from_str(&view.detail));
@@ -503,6 +526,10 @@ enum StartDecision {
     Start,
 }
 
+fn show_access_warning(denied: bool, quitting: bool, vendor_active: bool, state: &State) -> bool {
+    denied && !quitting && !vendor_active && *state == State::Stopped
+}
+
 fn start_decision(vendor_active: bool, preflight: impl FnOnce() -> bool) -> StartDecision {
     if vendor_active {
         StartDecision::VendorBusy
@@ -515,13 +542,13 @@ fn start_decision(vendor_active: bool, preflight: impl FnOnce() -> bool) -> Star
 
 // Only an explicit Access action may request permission or open Settings.
 // Launch, Start and retries never navigate away from the menu.
-fn request_access() -> Result<()> {
+fn request_access(needs_access: &mut bool) -> Result<()> {
     if vendor_running() {
         return Err("Quit DisplayLink Manager first".into());
     }
-    if dockcap::capture::has_screen_recording_access()
-        || dockcap::capture::request_screen_recording_access()
-    {
+    *needs_access = !(dockcap::capture::has_screen_recording_access()
+        || dockcap::capture::request_screen_recording_access());
+    if !*needs_access {
         return Ok(());
     }
     let url = NSURL::URLWithString(&NSString::from_str(SCREEN_RECORDING_PANE))
@@ -529,13 +556,23 @@ fn request_access() -> Result<()> {
     if !NSWorkspace::sharedWorkspace().openURL(&url) {
         return Err("Open Screen Recording in Privacy & Security".into());
     }
-    Err("After enabling this copy, quit and reopen RustDisplay".into())
+    Err("Already enabled? Remove the old entry, add this app again, then reopen it.".into())
 }
-fn start_capture(manager: &mut Manager) -> Result<()> {
-    match start_decision(vendor_running(),dockcap::capture::has_screen_recording_access) {
+fn start_capture(manager: &mut Manager, needs_access: &mut bool) -> Result<()> {
+    let decision = start_decision(
+        vendor_running(),
+        dockcap::capture::has_screen_recording_access,
+    );
+    *needs_access = decision == StartDecision::NeedsAccess;
+    match decision {
         StartDecision::VendorBusy => Ok(()),
-        StartDecision::NeedsAccess => Err("This copy lacks Screen Recording access. Use the approved app or choose Screen Recording Access…".into()),
-        StartDecision::Start => { manager.start(); Ok(()) }
+        StartDecision::NeedsAccess => Err(
+            "Choose Screen Recording Access… An older approval may still show as enabled.".into(),
+        ),
+        StartDecision::Start => {
+            manager.start();
+            Ok(())
+        }
     }
 }
 
@@ -567,7 +604,7 @@ pub(super) fn run(args: Args) -> Result<()> {
         if args.paused {
             None
         } else {
-            start_capture(&mut manager)
+            start_capture(&mut manager, &mut ui.needs_access)
                 .err()
                 .map(|e| short_message(&e.to_string()))
         }
@@ -593,8 +630,8 @@ pub(super) fn run(args: Args) -> Result<()> {
                 }
                 let mut notice = None;
                 let result: Result<()> = match action {
-                    Action::Start => start_capture(&mut manager),
-                    Action::Access => request_access().map(|()| {
+                    Action::Start => start_capture(&mut manager, &mut ui.needs_access),
+                    Action::Access => request_access(&mut ui.needs_access).map(|()| {
                         notice = Some("Screen Recording access confirmed. Choose Start.".into());
                     }),
                     Action::Stop => manager.stop().map_err(Into::into),
@@ -712,6 +749,21 @@ pub(super) fn run(args: Args) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn access_warning_only_marks_a_blocked_start() {
+        assert!(show_access_warning(true, false, false, &State::Stopped));
+        assert!(!show_access_warning(false, false, false, &State::Stopped));
+        assert!(!show_access_warning(true, true, false, &State::Stopped));
+        assert!(!show_access_warning(true, false, true, &State::Stopped));
+        assert!(!show_access_warning(true, false, false, &State::Running));
+        assert!(!show_access_warning(
+            true,
+            false,
+            false,
+            &State::WaitingForDock
+        ));
+    }
+
     #[test]
     fn start_never_prompts_and_checks_external_owner_first() {
         assert_eq!(
