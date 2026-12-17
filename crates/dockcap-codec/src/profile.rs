@@ -100,7 +100,7 @@ pub(crate) struct Quantizer {
 
 impl Quantizer {
     #[inline]
-    pub(crate) fn apply(self, value: i32) -> i32 {
+    pub(crate) const fn apply(self, value: i32) -> i32 {
         (value + self.bias + ((value >> 31) & self.negative_correction)) >> self.shift
     }
 
@@ -135,6 +135,27 @@ const fn quantizers(words: &[u16; 42], luma: bool) -> [Quantizer; 64] {
             bias,
             negative_correction,
         };
+        // Each AC band subtracts equal halves of an area of 64, 16 or
+        // 4 pixels. Bound both endpoints at compile time so the hot path
+        // never needs a per-lane clamp. Chroma differences span -255..255.
+        if index > 0 {
+            let area = match index {
+                1..=3 => 64,
+                4..=15 => 16,
+                _ => 4,
+            };
+            let bound = area / 2 * if luma { 255 } else { 510 };
+            let max = if luma { 511 } else { 1023 };
+            assert!(result[index].apply(-bound) >= -max && result[index].apply(bound) <= max);
+        }
+        if index >= 16 {
+            let first = result[index / 8 * 8];
+            assert!(
+                first.shift == result[index].shift
+                    && first.bias == bias
+                    && first.negative_correction == negative_correction
+            );
+        }
         index += 1;
     }
     result

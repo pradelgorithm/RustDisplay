@@ -62,6 +62,13 @@ pub struct DamageEncoder {
     small_updates: u8,
     hints: hints::Tracker,
 }
+// Base this on stable frame geometry, never on the changing dirty count.
+// Rebuilding a pool whenever a window moves would undo the wakeup savings.
+fn worker_limit(tiles: usize, available: usize) -> usize {
+    // 1920x1080 covers 30 columns and 68 bands, including the half band.
+    available.clamp(1, if tiles <= 30 * 68 { 3 } else { 8 })
+}
+
 impl DamageEncoder {
     pub fn new(profile: RidgeProfile, max_cache_bytes: usize) -> Self {
         Self {
@@ -169,7 +176,10 @@ impl DamageEncoder {
             .cache_revision
             .checked_add(1)
             .ok_or(Error::UpdateCounter)?;
-        let workers = std::thread::available_parallelism().map_or(1, usize::from);
+        let workers = worker_limit(
+            self.changed.len(),
+            std::thread::available_parallelism().map_or(1, usize::from),
+        );
         let scan = self.hints.plan(
             surface.capture,
             self.initialized && !force_full,
@@ -1076,6 +1086,52 @@ mod raster_tests {
             raster.acknowledge(b).unwrap();
             raster.reset((65, 17));
             assert!(raster.raster.is_none());
+        }
+    }
+
+    #[test]
+    fn small_frame_pool_respects_available_parallelism_and_keeps_large_frames_wide() {
+        assert_eq!(worker_limit(30 * 68, 1), 1);
+        assert_eq!(worker_limit(30 * 68, 2), 2);
+        assert_eq!(worker_limit(30 * 68, 12), 3);
+        assert_eq!(worker_limit(40 * 90, 12), 8);
+        assert_eq!(worker_limit(60 * 135, 6), 6);
+    }
+
+    #[test]
+    fn full_motion_retains_complete_and_short_bands_without_stale_pixels() {
+        let (width, height) = (1024, 520);
+        let mut bytes: Vec<u8> = (0..width * height * 4).map(|i| (i / 5) as u8).collect();
+        for profile in RidgeProfile::ALL {
+            let mut cached = DamageEncoder::new(profile, BUDGET);
+            let mut reference = DamageEncoder::new(profile, BUDGET);
+            reference.reset((width as u16, height as u16));
+            reference.raster = Some(raster::Raster::default());
+            // The last change at 2 is replayed at 3 and 4 before idle.
+            for seq in 0..6 {
+                match seq {
+                    1 => bytes.iter_mut().for_each(|b| *b = b.wrapping_add(17)),
+                    2 => *bytes.last_mut().unwrap() ^= 0x80,
+                    _ => {}
+                }
+                let frame =
+                    BgraSurface::new(width as u16, height as u16, width * 4, &bytes).unwrap();
+                let a = cached
+                    .prepare(&frame, 0, seq, FrameKind::Running, false, BUDGET)
+                    .unwrap();
+                let b = reference
+                    .prepare(&frame, 0, seq, FrameKind::Running, false, BUDGET)
+                    .unwrap();
+                assert!(cached.raster.as_ref().unwrap().active());
+                if seq == 5 {
+                    assert!(a.is_none() && b.is_none());
+                } else {
+                    let (a, b) = (a.unwrap(), b.unwrap());
+                    assert_eq!(a.bytes(), b.bytes());
+                    cached.acknowledge(a).unwrap();
+                    reference.acknowledge(b).unwrap();
+                }
+            }
         }
     }
 

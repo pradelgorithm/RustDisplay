@@ -38,14 +38,14 @@ pub fn analyze_bgra_block(pixels: &[[u8; 4]; 64]) -> Coefficients {
         planes[1][index] = red_delta;
         planes[2][index] = blue_delta;
     }
-    let [y, cb, cr] = planes.map(transform);
+    let [y, cb, cr] = planes.each_ref().map(transform);
     Coefficients { y, cb, cr }
 }
 
 // Emit detail bands directly in wire order while retaining only the smaller
 // LL plane for the next level. This avoids copying three full 8x8 snapshots
 // and then gathering the same detail coefficients in a separate pass.
-fn transform<T>(samples: [T; 64]) -> [T; 64]
+fn transform<T>(samples: &[T; 64]) -> [T; 64]
 where
     T: Copy + Default + std::ops::Add<Output = T> + std::ops::Sub<Output = T>,
 {

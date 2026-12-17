@@ -143,19 +143,45 @@ impl Raster {
         // the next refresh must rebuild every strip before using this cache.
         self.valid = false;
         let encode = |(band, (slots, rows)): (usize, Band<'_>)| -> Result<(), Error> {
+            // Motion can invalidate a whole band. Retain those pixels in
+            // screen order instead of scattering sixteen writes per tile.
+            let flags = &changed[band * columns..(band + 1) * columns];
+            let copied = if let SurfacePixels::Borrowed { row_bytes, bytes } = surface.pixels {
+                if !flags.contains(&false) {
+                    let pitch = columns * TILE_ROW;
+                    let visible = (usize::from(surface.height) - band * 16).min(16);
+                    let first = band * 16 * row_bytes;
+                    if pitch == row_bytes {
+                        rows[..visible * pitch]
+                            .copy_from_slice(&bytes[first..first + visible * pitch]);
+                    } else {
+                        for (y, target) in rows.chunks_exact_mut(pitch).take(visible).enumerate() {
+                            let start = first + y * row_bytes;
+                            target.copy_from_slice(&bytes[start..start + pitch]);
+                        }
+                    }
+                    true
+                } else {
+                    false
+                }
+            } else {
+                false
+            };
             for (col, slot) in slots.iter_mut().enumerate() {
-                if !changed[band * columns + col] {
+                if !flags[col] {
                     continue;
                 }
                 let tile = surface.tile(col * 64, band * 16);
                 let old = slot.take().map(|cached| cached.strip);
                 let (strip, _) =
                     encode_tile(profile, (col * 64) as u16, (band * 16) as u16, &tile, old)?;
-                for (row, source) in rows
-                    .chunks_exact_mut(columns * TILE_ROW)
-                    .zip(tile.as_flattened().chunks_exact(TILE_ROW))
-                {
-                    row[col * TILE_ROW..col * TILE_ROW + TILE_ROW].copy_from_slice(source);
+                if !copied {
+                    for (row, source) in rows
+                        .chunks_exact_mut(columns * TILE_ROW)
+                        .zip(tile.as_flattened().chunks_exact(TILE_ROW))
+                    {
+                        row[col * TILE_ROW..col * TILE_ROW + TILE_ROW].copy_from_slice(source);
+                    }
                 }
                 *slot = Some(CachedStrip {
                     pixels: CachedPixels::Raster,
