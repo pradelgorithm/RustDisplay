@@ -112,6 +112,7 @@ pub fn run(args: &[String]) -> i32 {
                     edid.bytes().len(),edid.supplied_bytes().len(),edid.is_bridge_placeholder());
                 use dockcap::displaylink::preset::Preset;
                 for (label, preset) in [
+                    ("auto", Preset::Automatic),
                     ("quality", Preset::Quality),
                     ("smooth", Preset::Smooth),
                     ("efficiency", Preset::Efficiency),

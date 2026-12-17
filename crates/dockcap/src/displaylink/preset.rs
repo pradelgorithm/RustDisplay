@@ -5,6 +5,7 @@ use std::cmp::Reverse;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Preset {
+    Automatic,
     Quality,
     Smooth,
     Efficiency,
@@ -21,6 +22,12 @@ impl Preset {
     pub fn plan(self, edid: &Edid<'_>, connector: u8) -> Option<Plan> {
         if edid.is_bridge_placeholder() {
             return None;
+        }
+        if self == Self::Automatic {
+            return Self::automatic(
+                Self::Quality.plan(edid, connector),
+                Self::Efficiency.plan(edid, connector),
+            );
         }
         let timings = edid
             .detailed_timings()
@@ -41,6 +48,17 @@ impl Preset {
             });
         }
         self.select(timings, connector)
+    }
+
+    // Preserve a known non-16:9 shape even when the monitor accepts TV signals.
+    fn automatic(quality: Option<Plan>, efficiency: Option<Plan>) -> Option<Plan> {
+        if let Some(native) = quality {
+            let (w, h) = native.timing.dimensions();
+            if u32::from(w) * 9 != u32::from(h) * 16 {
+                return quality;
+            }
+        }
+        efficiency.or(quality)
     }
 
     fn select(self, timings: impl Iterator<Item = (bool, Timing)>, connector: u8) -> Option<Plan> {
@@ -69,7 +87,7 @@ impl Preset {
             .filter(|(_, t)| {
                 let (w, h) = t.dimensions();
                 match self {
-                    Self::Quality | Self::Efficiency => (w, h) == (bw, bh),
+                    Self::Quality | Self::Efficiency | Self::Automatic => (w, h) == (bw, bh),
                     Self::Smooth => {
                         u32::from(w) * u32::from(bh) == u32::from(h) * u32::from(bw)
                             && w >= bw.min(1920)
@@ -81,7 +99,9 @@ impl Preset {
                 let (w, h) = t.dimensions();
                 let hz = t.rounded_refresh_hz();
                 let rate = match self {
-                    Self::Quality | Self::Efficiency => 60 - hz.abs_diff(60).min(60),
+                    Self::Quality | Self::Efficiency | Self::Automatic => {
+                        60 - hz.abs_diff(60).min(60)
+                    }
                     Self::Smooth => hz.min(120),
                 };
                 (
@@ -94,7 +114,7 @@ impl Preset {
             })?
             .1;
         let cap = match self {
-            Self::Quality | Self::Efficiency => 60,
+            Self::Quality | Self::Efficiency | Self::Automatic => 60,
             Self::Smooth => 120,
         };
         Some(Plan {
@@ -135,6 +155,27 @@ mod tests {
         let clock = (u32::from(w + 160) * u32::from(h + 40) * u32::from(hz) + 5000) / 10000;
         Timing::new(clock, axis(w, 160), axis(h, 40), true, true).unwrap()
     }
+    #[test]
+    fn automatic_prefers_1080p_but_respects_panel_shape_and_mode_availability() {
+        let plan = |w, h| {
+            Some(Plan {
+                timing: mode(w, h, 60),
+                fps: 60,
+                hidpi_width: None,
+            })
+        };
+        let hd = plan(1920, 1080);
+        let uhd = plan(3840, 2160);
+        assert_eq!(Preset::automatic(uhd, hd), hd);
+        assert_eq!(Preset::automatic(uhd, None), uhd);
+        assert_eq!(Preset::automatic(None, hd), hd);
+        assert_eq!(Preset::automatic(None, None), None);
+        for (w, h) in [(3440, 1440), (1920, 1200), (1080, 1920)] {
+            let wide = plan(w, h);
+            assert_eq!(Preset::automatic(wide, hd), wide);
+        }
+    }
+
     #[test]
     fn ordinary_monitors_keep_native_geometry_and_use_advertised_rates() {
         for (w, h, hz) in [

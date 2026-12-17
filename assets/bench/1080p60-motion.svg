@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="516" viewBox="0 0 920 516" role="img" aria-labelledby="title desc">
+  <title id="title">RustDisplay and DisplayLink Manager 18.0.13 · 1080p60 motion · December 16, 2026</title>
+  <desc id="desc">Median of three 60-second runs per driver using selected user processes. RustDisplay versus DisplayLink Manager averaged 47.89% versus 8.98% CPU. Sampled peak physical footprint was 38.75 versus 224.03 MiB and sampled peak RSS was 86.28 versus 118.28 MiB. The privileged helper and WindowServer are excluded.</desc>
+  <rect width="920" height="516" fill="#101820" rx="22"/>
+  <g font-family="Helvetica, Arial, sans-serif" fill="#F3F5F7">
+    <g transform="translate(34 25)" stroke-width="2.5" fill="#101820">
+      <rect x="0" y="0" width="23" height="16" rx="2.5" stroke="#F3F5F7"/>
+      <rect x="10" y="7" width="23" height="16" rx="2.5" stroke="#E8875B"/>
+    </g>
+    <text x="82" y="43" font-size="16" letter-spacing="2" font-weight="bold" fill="#E8875B">RUSTDISPLAY BENCH</text>
+    <text x="884" y="43" font-size="17" text-anchor="end" fill="#BAC5CF">16 Dec 2026  ·  1d03611</text>
+    <text x="34" y="94" font-size="34" font-weight="bold" letter-spacing="-0.8">1080p60 motion on a Gigabyte M28U</text>
+    <g font-size="18">
+      <rect x="35" y="118" width="14" height="14" fill="#E8875B" rx="3"/>
+      <text x="60" y="132">RustDisplay</text>
+      <rect x="209" y="118" width="14" height="14" fill="#BAC5CF" rx="3"/>
+      <text x="234" y="132">DisplayLink Manager 18.0.13</text>
+      <text x="884" y="132" text-anchor="end" fill="#BAC5CF">Selected user processes</text>
+    </g>
+    <path d="M34 154H886 M34 241H886 M34 328H886 M34 415H886" stroke="#32414C"/>
+    <!-- Independent linear scales from zero. CPU spans 60%, memory spans 300 MiB. -->
+    <g font-size="21" font-weight="bold">
+      <text x="34" y="193">Average CPU</text>
+      <text x="34" y="280">Peak footprint</text>
+      <text x="34" y="367">Peak RSS</text>
+    </g>
+    <g font-size="16" fill="#BAC5CF">
+      <text x="34" y="218">100% = one logical core</text>
+      <text x="34" y="305">macOS physical footprint</text>
+      <text x="34" y="392">Resident memory</text>
+    </g>
+    <g fill="#22303B">
+      <rect x="260" y="176" width="480" height="16" rx="4"/>
+      <rect x="260" y="203" width="480" height="16" rx="4"/>
+      <rect x="260" y="263" width="480" height="16" rx="4"/>
+      <rect x="260" y="290" width="480" height="16" rx="4"/>
+      <rect x="260" y="350" width="480" height="16" rx="4"/>
+      <rect x="260" y="377" width="480" height="16" rx="4"/>
+    </g>
+    <g fill="#E8875B">
+      <rect x="260" y="176" width="383.160" height="16" rx="4"/>
+      <rect x="260" y="263" width="62.003" height="16" rx="4"/>
+      <rect x="260" y="350" width="138.050" height="16" rx="4"/>
+    </g>
+    <g fill="#BAC5CF">
+      <rect x="260" y="203" width="71.858" height="16" rx="4"/>
+      <rect x="260" y="290" width="358.454" height="16" rx="4"/>
+      <rect x="260" y="377" width="189.250" height="16" rx="4"/>
+    </g>
+    <g text-anchor="end" font-size="19" font-weight="bold" fill="#E8875B">
+      <text x="884" y="191">47.89%</text>
+      <text x="884" y="218" fill="#BAC5CF">8.98%</text>
+      <text x="884" y="278">38.75 MiB</text>
+      <text x="884" y="305" fill="#BAC5CF">224.03 MiB</text>
+      <text x="884" y="365">86.28 MiB</text>
+      <text x="884" y="392" fill="#BAC5CF">118.28 MiB</text>
+    </g>
+    <text x="34" y="447" font-size="17">Median of three 60-second runs per driver · Same Mac, Dell dock and three-screen layout</text>
+    <text x="34" y="472" font-size="16" fill="#BAC5CF">Sampled peaks. Excludes the privileged helper and WindowServer. Panel frame rate unmeasured.</text>
+    <text x="34" y="496" font-size="16" fill="#BAC5CF">Median test app paints per second · RustDisplay 60 · Synaptics 49</text>
+  </g>
+</svg>

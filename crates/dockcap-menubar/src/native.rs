@@ -68,6 +68,7 @@ impl Actions {
             17 => Some(Action::Output(DockOutput::Zero)),
             18 => Some(Action::Output(DockOutput::One)),
             19 => Some(Action::Mode(PreferredMode::Efficiency)),
+            30 => Some(Action::Mode(PreferredMode::Automatic)),
             20.. => Scale::ALL
                 .get((tag - 20) as usize)
                 .copied()
@@ -129,6 +130,7 @@ struct MenuBar {
     access: Retained<NSMenuItem>,
     stop: Retained<NSMenuItem>,
     retry: Retained<NSMenuItem>,
+    automatic: Retained<NSMenuItem>,
     quality: Retained<NSMenuItem>,
     outputs: [Retained<NSMenuItem>; 3],
     size: Retained<NSMenuItem>,
@@ -189,6 +191,7 @@ impl MenuBar {
         let stop = make("Stop", Some(2));
         let retry = make("Retry Connection", Some(3));
         menu.addItem(&NSMenuItem::separatorItem(mtm));
+        let automatic = make("Automatic · Prefer 1080p60", Some(30));
         let quality = make("Quality · Prefer resolution", Some(4));
         let smooth = make("Smooth · Prefer refresh rate", Some(5));
         let efficiency = make("Efficiency · 1080p at 60 Hz", Some(19));
@@ -232,6 +235,7 @@ impl MenuBar {
             access.clone(),
             stop.clone(),
             retry.clone(),
+            automatic.clone(),
             quality.clone(),
             smooth.clone(),
             efficiency.clone(),
@@ -264,6 +268,7 @@ impl MenuBar {
             access,
             stop,
             retry,
+            automatic,
             quality,
             outputs,
             size,
@@ -369,7 +374,15 @@ impl MenuBar {
         );
         self.size.setTitle(&NSString::from_str(&title));
         self.size.setEnabled(
-            !quitting && desktop.is_some() && snapshot.mode != PreferredMode::Efficiency,
+            !quitting
+                && desktop.is_some()
+                && snapshot.mode != PreferredMode::Efficiency
+                && !(snapshot.mode == PreferredMode::Automatic
+                    && desktop.is_some_and(|sizes| {
+                        sizes
+                            .choice(Scale::Native)
+                            .is_some_and(|mode| mode.pixels == (1920, 1080))
+                    })),
         );
         for (item, scale) in self.sizes.iter().zip(Scale::ALL) {
             let label = desktop.and_then(|sizes| size_label(sizes, scale));
@@ -384,6 +397,13 @@ impl MenuBar {
                 0
             });
         }
+        self.automatic.setEnabled(!quitting);
+        self.automatic
+            .setState(if snapshot.mode == PreferredMode::Automatic {
+                1
+            } else {
+                0
+            });
         self.quality.setEnabled(!quitting);
         self.smooth.setEnabled(!quitting);
         self.efficiency.setEnabled(!quitting);
@@ -744,6 +764,7 @@ mod tests {
     fn arrangement_and_favorites_have_separate_menu_actions() {
         let actions = Actions::default();
         for (tag, expected) in [
+            (30, Action::Mode(PreferredMode::Automatic)),
             (4, Action::Mode(PreferredMode::Quality)),
             (5, Action::Mode(PreferredMode::Smooth)),
             (19, Action::Mode(PreferredMode::Efficiency)),

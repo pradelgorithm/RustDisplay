@@ -14,7 +14,7 @@ native AppKit menu bar are written in Rust using bindings to macOS APIs.
 
 ## Install on macOS
 
-The Efficiency preset and row-major comparisons are in source builds after
+The Automatic and Efficiency presets and row-major comparisons are in source builds after
 v0.2.0. The v0.2.0 download includes Quality and Smooth.
 
 The packaged download targets Apple silicon and macOS 13 or later. The app uses
@@ -40,6 +40,7 @@ This is a development baseline, not a general compatibility list.
 
 | Capability | Current status |
 | --- | --- |
+| 1920×1080 at 60 Hz | First choice on compatible 16:9 displays with Automatic. Efficiency locks this mode. |
 | Native 3840×2160 at 60 Hz | Working desktop and video; preferred image-quality mode |
 | 2560×1440 at 120 Hz | User-confirmed smooth output; 120 unique frames/s not established |
 | HiDPI scaling | Configurable logical desktop size, independent of output resolution |
@@ -57,7 +58,7 @@ sleep/wake, cold startup and unattended operation need separate verification.
 RustDisplay uses the dock's **lossy Ridge/Wide codec**. The same portable
 Rust implementation powers the driver and the offline benchmarks. The menu
 uses `chroma-detail` for finer color quantization and `damage` for incremental
-delivery. The standalone CLI defaults to `balanced` and full frames. Quality,
+delivery. The standalone CLI defaults to `balanced` and full frames. Automatic, Quality,
 Smooth and Efficiency choose display timing independently of the codec.
 
 1. **Find changes.** ScreenCaptureKit supplies BGRA pixels and changed areas.
@@ -82,14 +83,20 @@ The wider codebooks found during analysis remain research candidates.
 
 ## Performance
 
-### RustDisplay vs. DisplayLink Manager
+### RustDisplay vs. Synaptics DisplayLink Manager
 
-[![Historical 4K60 test. RustDisplay versus DisplayLink Manager averaged 291.88% versus 27.35% CPU. Peak footprint was 59.25 versus 310.53 MiB. Peak RSS was 168.38 versus 197.38 MiB.](assets/bench/4k60-motion.svg)](docs/benchmarks.md#first-matched-input-tv-only-observation--2026-10-16)
+[![1080p60 motion. RustDisplay and DisplayLink Manager used 47.89% and 8.98% CPU. Sampled peak footprints were 38.75 and 224.03 MiB.](assets/bench/1080p60-motion.svg)](docs/benchmarks.md#matched-1080p60-motion)
 
-In [one matched motion test](docs/benchmarks.md#first-matched-input-tv-only-observation--2026-10-16)
-before v0.2.0, RustDisplay's main process used more CPU and less memory.
-The comparison excludes helpers and WindowServer. It cannot establish
-whole-system cost or whether both drivers displayed the same number of frames.
+On the same Mac, Dell dock and Gigabyte M28U, RustDisplay used **5.3× the CPU**
+and had an **83% smaller sampled peak footprint** in this motion test.
+These are medians of three runs per driver, covering selected user processes.
+The test app painted at a median of 60 times/s under RustDisplay and 49
+under Synaptics. Physical frame rate, GPU load and whole-system energy
+remain unmeasured.
+
+[All six runs and exclusions](docs/benchmarks.md#matched-1080p60-motion) ·
+[Anonymized counters](docs/bench/1080p60-motion.csv) ·
+[Earlier 4K test](docs/benchmarks.md#first-matched-input-tv-only-observation--2026-10-16)
 
 ### Encoder performance
 
@@ -109,11 +116,17 @@ over 60 seconds. USB completion cannot establish how many unique frames the
 panel displayed. See [benchmarks and caveats](docs/encoder-performance.md)
 and [memory limits](docs/memory-lifecycle.md).
 
-## Five other ways to extend a Mac desktop
+## Other Mac display options
 
-Only RustDisplay and DisplayLink Manager above were measured on the same dock.
-These alternatives use different display paths. None replaces the driver for
-the Dell dock's DisplayLink output.
+[LinkLite](https://github.com/matthewrball/linklite#compatibility) is another
+independent macOS driver for the same DisplayLink protocol family. Its authors
+list Dell DL-6xxx docks as uncertified. We have no matched run on this dock.
+Its [published benchmark](https://github.com/matthewrball/linklite/blob/main/docs/BENCHMARK.md)
+uses two 4K monitors and a different Synaptics release.
+
+The five options below change the adapter, display or connection. Their
+results belong in separate hardware tests. The [recorder](docs/benchmarks.md#read-only-rust-recorder)
+accepts each option as a separate label.
 
 | Option | What you need | Where the desktop appears |
 | --- | --- | --- |
@@ -135,10 +148,19 @@ cargo run --release --locked -p dockcap-menubar
 Close DisplayLink Manager and other standalone RustDisplay drivers first. The
 Cargo-built menu finds `dockcap` beside its executable and manages one compatible dock
 selected by serial number. It can find one monitor automatically or let you choose
-one of two dock outputs. Quality and Smooth use the monitor's advertised
-timings. **Efficiency** uses a 1920×1080 desktop and 1080p60 output when
-advertised. That is one quarter of the pixels of 4K. On a 4K panel, the monitor
-scales the image and text may look softer. **Desktop Size** remembers HiDPI or native scaling per monitor and
+one of two dock outputs.
+
+New menu installs start on **Automatic**. This prefers one pixel per point at
+1080p60 on compatible 16:9 panels and falls back to Quality for other shapes
+or missing timings. Saved presets and favorites keep their settings.
+**Efficiency** requires advertised 1080p60 support. It processes one quarter
+of the pixels of 4K. On a 4K panel, the monitor
+scales the image and text may look softer.
+
+For sharper text on a 4K display, choose **Quality → Desktop Size → 1920×1080 · HiDPI**.
+The desktop has the same working area while macOS renders four times as many
+pixels. The current 8-bit BGRA capture and Ridge video path has no verified
+HDR output. **Desktop Size** remembers HiDPI or native scaling per monitor and
 includes it in favorites. Preview supported sizes offline with
 `dockcap displaylink edid monitor.bin`.
 The menu remembers the selected output, preset and matched layout. See [arrangements and

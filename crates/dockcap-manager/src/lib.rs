@@ -40,6 +40,7 @@ fn error(value: impl std::fmt::Display) -> Error {
 pub enum PreferredMode {
     // Keep existing settings and favorites readable by the installed version.
     #[default]
+    Automatic,
     #[serde(rename = "Native4k60")]
     Quality,
     #[serde(rename = "Smooth1440p120")]
@@ -964,6 +965,7 @@ impl Manager {
     }
     fn spawn(&mut self, registry: u64) -> Result<()> {
         let preset = match self.mode {
+            PreferredMode::Automatic => "auto",
             PreferredMode::Quality => "quality",
             PreferredMode::Smooth => "smooth",
             PreferredMode::Efficiency => "efficiency",
@@ -1339,6 +1341,32 @@ mod tests {
             .unwrap();
         assert!(load_sizes(&dir).unwrap().is_empty());
         drop(reopened);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn only_new_settings_default_to_automatic() {
+        let dir = directory();
+        assert_eq!(
+            load_settings(&dir).unwrap().preferred_mode,
+            PreferredMode::Automatic
+        );
+        for preferred_mode in [
+            PreferredMode::Quality,
+            PreferredMode::Smooth,
+            PreferredMode::Efficiency,
+        ] {
+            save_settings(
+                &dir,
+                &Settings {
+                    version: 1,
+                    dock_serial: None,
+                    preferred_mode,
+                },
+            )
+            .unwrap();
+            assert_eq!(load_settings(&dir).unwrap().preferred_mode, preferred_mode);
+        }
         fs::remove_dir_all(dir).unwrap();
     }
 

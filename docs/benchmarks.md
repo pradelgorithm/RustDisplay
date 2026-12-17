@@ -33,8 +33,8 @@ thresholds, instruments or full methodology. Research checked 2026-10-16.
 | Cold start / wake | 5 powered-off dock starts; 10 wake cycles | Recovery time, output and layout | Record power-off time, macOS permissions and login state |
 | Soak | Repeat fixed video/office phases for 4–8 hours | Footprint trend, CPU, failures and end cleanup | Check after warm-up and return-to-idle; growth alone is not a leak diagnosis |
 
-Start with **4K60**, the currently preferred quality setup. Run **1440p120** as a
-separate comparison only if both drivers expose the same mode. Never put a
+Start with **1080p60** at one pixel per point. Test **4K60** and **1440p120** as
+separate comparisons only if both drivers expose the same mode. Never put a
 1440p120 result beside 4K60 and attribute the difference solely to the driver.
 
 ## Fair comparison rules
@@ -69,6 +69,12 @@ cargo build --release -p dockcap-gui --example motion_probe
 target/release/dockcap list
 ```
 
+Use `rustdisplay`, `displaylink` or `linklite` only with the corresponding driver
+on the same dock. For other hardware, record `native`, `instantview`, `j5create`,
+`sidecar` or `luna` and summarize each setup separately. The comparator rejects
+cross-driver comparisons across those hardware paths. A same-dock label still
+requires the operator to confirm the actual connection and mode.
+
 Inspect the current driver/helper PIDs using Activity Monitor or a process list.
 Use fresh IDs, not the examples from an earlier connection. A controlled scene
 can run under either driver:
@@ -89,10 +95,10 @@ After warm-up, record the active driver and all applicable helpers:
 ```sh
 target/release/performance_bench record \
   --driver rustdisplay --driver-version BUILD_OR_BINARY_SHA256 \
-  --case native4k60 --workload motion-probe-motion \
+  --case native1080p60 --workload motion-probe-motion \
   --environment 'same Mac/dock/cable/power/HDR/picture-mode/topology' \
   --scope driver-and-required-helpers \
-  --transport-mode 3840x2160@60 --display DISPLAY_ID \
+  --transport-mode 1920x1080@60 --display DISPLAY_ID \
   --pid DRIVER_PID --pid HELPER_PID \
   --seconds 60 --output rustdisplay-motion-01.json
 ```
@@ -155,6 +161,61 @@ as unknown. Do not use a “DisplayLink certified” badge or imply vendor endor
 Review raw paths and hardware identifiers before publishing. A passing offline
 encoder soak and a working native menu are not physical reconnect proof.
 
+## Matched 1080p60 motion
+
+On December 16, 2026, we compared **A, RustDisplay `1d03611`** (Efficiency,
+Chroma Detail, damage updates) with **B, Synaptics DisplayLink Manager
+18.0.13**. The [six runs](bench/1080p60-motion.csv) appear in execution order.
+Each used 30 seconds of warm-up and 60 seconds of measurement with a target
+sample interval of one second. CPU is the average percentage of one logical
+core. Memory values are sampled peaks in MiB. Renderer columns describe the
+workload process separately and are excluded from the chart.
+
+| Run | Driver CPU % | Footprint | RSS | Renderer CPU % | Renderer footprint | Renderer RSS | UI callbacks/s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| A1 | 44.38 | 40.28 | 58.64 | 5.27 | 234.24 | 79.31 | 60.00 |
+| B1 | 11.03 | 253.35 | 122.33 | 5.37 | 230.61 | 94.78 | 59.32 |
+| B2 | 8.95 | 224.03 | 94.91 | 5.26 | 228.61 | 79.72 | 47.51 |
+| A2 | 47.89 | 37.89 | 105.58 | 6.65 | 233.81 | 60.14 | 59.08 |
+| A3 | 48.34 | 38.75 | 86.28 | 6.05 | 233.61 | 79.45 | 60.02 |
+| B3 | 8.98 | 177.56 | 118.28 | 5.28 | 228.97 | 79.39 | 49.06 |
+
+The median RustDisplay run used 47.89% CPU versus 8.98% for DisplayLink Manager.
+Median sampled peak footprints were 38.75 and 224.03 MiB respectively.
+We kept every measured run, including the slower renderer in B2 and B3.
+In the first pair, the test app painted about 60 times per second on both
+drivers. RustDisplay used 44.38% CPU and Synaptics used 11.03%. UI callbacks
+are approximate rates over the 35–90 second progress samples. They count
+application paints, which can differ from both unique frames and physical
+scanout. The pattern was visible under both drivers. This test cannot
+establish equal throughput, visual fidelity or a system-wide winner.
+
+### Conditions and exclusions
+
+- Same Mac16,8 on AC power, macOS build 26B131, Dell `17e9:6013` dock,
+  DisplayPort cable and Gigabyte M28U. Both reported 1920×1080 logical and
+  backing sizes at 60 Hz. The declared transport was 1080p60. We did not
+  instrument the cable, colour output, HDR state or panel refresh.
+- The built-in screen was primary at 120 Hz. The Acer stayed to the right
+  at 1080p165 and the Gigabyte to the left. A two-screen interval between
+  runs was excluded. We verified the three-screen layout before resuming.
+- Same release build of `motion_probe --benchmark --scene motion --seconds 95`
+  in an 1824×936 content area at 1×. Background activity, window visibility
+  and thermals were not locked. The recorder accepted all six condition sets.
+- A included RustDisplay and RustDisplay-USB. B included DisplayLinkUserAgent,
+  DisplayLinkXpcService and FileVaultDetector. macOS denied access to the
+  root-owned DisplayLinkPrivilegedHelper. Although the recorder scope label
+  was `driver-and-required-helpers`, coverage is limited to these user processes.
+  WindowServer, GPU time and power are excluded.
+- The CSV contains elapsed time, aggregate CPU tick deltas, clock ratio and
+  summed memory counters per scope without process or hardware identifiers.
+  For each run and scope, divide the last tick delta by elapsed seconds,
+  multiply by the clock numerator divided by the denominator, then divide by
+  10 million for CPU percent. Use the maximum bytes per memory column divided
+  by 1,048,576 for MiB. Take the median across three runs per driver.
+- Worker SHA-256 `4621d89360c2431a89e9f8493d45b31460073334309eebcbdd39ed053b3d0c8a`.
+  Fixture SHA-256 `f847f487fc3929f98f7bda60108319761a8010eaa4efa6e0121652ac1961d5ea`.
+
 ## First exploratory session · 2026-10-16
 
 The shared gradient was physically visible under both drivers. The initial
@@ -175,6 +236,8 @@ of this initial session. Raw artifacts remain local in the external research
 directory and require review before any public results release.
 
 ## First matched-input TV-only observation · 2026-10-16
+
+![Historical 4K results for the main process of each driver](../assets/bench/4k60-motion.svg)
 
 After disconnecting the Acer, both runs reported native 3840x2160@60, a 1920x1080
 HiDPI workspace, 3840x2160 backing pixels and the same MacBook display mode.

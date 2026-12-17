@@ -21,7 +21,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-const USAGE: &str = r#"usage: dockcap displaylink drive REGISTRY_ID CONNECTOR [--preset quality|smooth|efficiency] [--seconds N] [--fps N] [--refresh HZ] [--mode-offset OFFSET] [--budget-mib N] [--hidpi-width LOGICAL_WIDTH] [--updates damage|full] [--codec-profile balanced|chroma-detail] [--events jsonl]
+const USAGE: &str = r#"usage: dockcap displaylink drive REGISTRY_ID CONNECTOR [--preset auto|quality|smooth|efficiency] [--seconds N] [--fps N] [--refresh HZ] [--mode-offset OFFSET] [--budget-mib N] [--hidpi-width LOGICAL_WIDTH] [--updates damage|full] [--codec-profile balanced|chroma-detail] [--events jsonl]
 
 Create an independent virtual desktop and stream captured pixels to the dock.
 Stop DisplayLink Manager before starting; RustDisplay never quits it automatically.
@@ -29,7 +29,7 @@ Stop DisplayLink Manager before starting; RustDisplay never quits it automatical
 CONNECTOR is 0, 1 or auto. Auto requires exactly one validated monitor.
 
 Options:
-  --preset quality|smooth|efficiency Select advertised timing, capture cap and scaling.
+  --preset auto|quality|smooth|efficiency Select advertised timing, capture cap and scaling.
                           Use without --refresh, --mode-offset, --fps or --hidpi-width.
   --seconds N             Run for N seconds; 0 waits for Enter (default: 30).
   --fps N                 Capture cap (default: 30). Matching output refresh
@@ -108,10 +108,13 @@ impl Args {
             match pair[0].as_str() {
                 "--preset" => {
                     parsed.preset = Some(match pair[1].as_str() {
+                        "auto" => Preset::Automatic,
                         "quality" => Preset::Quality,
                         "smooth" => Preset::Smooth,
                         "efficiency" => Preset::Efficiency,
-                        _ => return Err("preset must be quality, smooth or efficiency".into()),
+                        _ => {
+                            return Err("preset must be auto, quality, smooth or efficiency".into())
+                        }
                     })
                 }
                 "--events" => {
@@ -597,7 +600,9 @@ fn setup_and_run(args: Args) -> Result<(), Box<dyn std::error::Error>> {
             Some(DesktopSizes::new(
                 (width, height),
                 hidpi_width,
-                if args.preset == Some(Preset::Efficiency) {
+                if args.preset == Some(Preset::Efficiency)
+                    || (args.preset == Some(Preset::Automatic) && (width, height) == (1920, 1080))
+                {
                     scaling::Scale::Native
                 } else {
                     prefs.get(id).copied().unwrap_or_default()
@@ -1176,6 +1181,8 @@ mod tests {
             (plan.timing.dimensions(), plan.fps, plan.hidpi_width),
             ((1920, 1080), 60, None)
         );
+        let auto = Args::parse(&args(&["1", "auto", "--preset", "auto"])).unwrap();
+        assert_eq!(choose_mode(&monitors, &auto).unwrap().0, plan);
         selected.mode_offset = Some(72);
         assert!(choose_mode(&monitors, &selected).is_err());
         selected.mode_offset = Some(54);
