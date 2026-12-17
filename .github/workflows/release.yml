@@ -64,6 +64,24 @@ jobs:
           for exe in RustDisplay RustDisplay-USB RustDisplay-GUI; do
             lipo "$app/Contents/MacOS/$exe" -verify_arch arm64
           done
+      - name: Exercise an in-place upgrade on the macOS runner
+        working-directory: dist
+        run: |
+          pkg="$PWD/RustDisplay-$VERSION.pkg"
+          app="$HOME/Applications/RustDisplay.app"
+          test ! -e "$app" && test ! -e /Applications/RustDisplay.app || exit 1
+          mkdir -p "$app/Contents"
+          plist="$app/Contents/Info.plist"
+          cp RustDisplay.app/Contents/Info.plist "$plist"
+          plutil -replace CFBundleVersion -string 0.1.0 "$plist"
+          plutil -replace CFBundleShortVersionString -string 0.1.0 "$plist"
+          touch "$app/Contents/obsolete"
+          test "$(installer -pkg "$pkg" -dominfo)" = CurrentUserHomeDirectory
+          installer -pkg "$pkg" -target CurrentUserHomeDirectory
+          test ! -e /Applications/RustDisplay.app
+          test ! -e "$app/Contents/obsolete"
+          diff -qr RustDisplay.app "$app"
+          codesign --verify --deep --strict "$app"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: github.event_name == 'push' && needs.version.outputs.release != ''
         with:
