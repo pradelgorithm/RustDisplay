@@ -33,6 +33,6 @@ sha2 = "0.10.9"
 rsa = { version = "0.10.0", default-features = false, features = ["std"] }
 getrandom = { version = "0.4", features = ["sys_rng"] }
 rand = "0.8.5"
-zeroize = "=1.8.2"
+zeroize = "=1.9.2"
 subtle = "2.6.1"
 cmac = "0.7.2"
